@@ -1,0 +1,7 @@
+node_modules/
+data/
+# capturas do processo atual (telas internas) — não publicar
+*.jpeg
+*.jpg
+*.png
+.claude/settings.local.json

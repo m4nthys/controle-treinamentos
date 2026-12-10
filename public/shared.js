@@ -1,0 +1,219 @@
+// Código compartilhado entre o servidor (Node) e o modo demonstração (navegador):
+// regras de pontuação, gerador de PDF de exemplo e dados de exemplo.
+
+// ---------- Regras ----------
+// Horas aprovadas contam até o máximo da categoria; o mínimo indica a meta.
+export function categoryStatus(c, approved) {
+  const min = c.min_hours, max = c.max_hours;
+  const counted = max != null ? Math.min(approved, max) : approved;
+  let status = 'none';
+  if (max != null && approved >= max) status = 'max';
+  else if (min != null && approved < min) status = 'below';
+  else if (min != null || max != null) status = 'ok';
+  return { counted, status, excess: max != null ? Math.max(0, approved - max) : 0, missing: min != null ? Math.max(0, min - approved) : 0 };
+}
+
+// cats: categorias ordenadas; sums(catId) => { approved, pending }
+export function summarizeProgress(cats, sums) {
+  const categories = cats.map((c) => {
+    const { approved = 0, pending = 0 } = sums(c.id) || {};
+    return { id: c.id, name: c.name, short: c.short, color: c.color, min: c.min_hours, max: c.max_hours, approved, pending, ...categoryStatus(c, approved) };
+  });
+  const withMin = categories.filter((c) => c.min != null && c.min > 0);
+  const goalTotal = withMin.reduce((s, c) => s + c.min, 0);
+  const goalDone = withMin.reduce((s, c) => s + Math.min(c.approved, c.min), 0);
+  return {
+    categories,
+    totals: {
+      approved: categories.reduce((s, c) => s + c.approved, 0),
+      counted: categories.reduce((s, c) => s + c.counted, 0),
+      pending: categories.reduce((s, c) => s + c.pending, 0),
+      maxPossible: categories.every((c) => c.max != null) ? categories.reduce((s, c) => s + c.max, 0) : null,
+      goalPct: goalTotal ? Math.round((goalDone / goalTotal) * 100) : 100,
+      catsWithMin: withMin.length,
+      catsMet: withMin.filter((c) => c.approved >= c.min).length,
+    },
+  };
+}
+
+// ---------- PDF mínimo (certificados de exemplo) ----------
+function latin1(str) {
+  const out = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); out[i] = c < 256 ? c : 63; }
+  return out;
+}
+export function makePdf(lines) {
+  const escPdf = (s) => s.replace(/[\\()]/g, '\\$&');
+  const body = lines.map((l, i) => `${i ? '0 -30 Td ' : ''}/F1 ${i === 0 ? 22 : 14} Tf (${escPdf(l)}) Tj`).join(' ');
+  const content = `BT 60 700 Td ${body} ET`;
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let out = '%PDF-1.4\n';
+  const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  out += offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return latin1(out); // 1 caractere = 1 byte (latin1), então os offsets batem
+}
+export function certificatePdf({ userName, course, hours, date }) {
+  return makePdf([
+    'CERTIFICADO DE CONCLUSÃO',
+    '',
+    `Certificamos que ${userName}`,
+    `concluiu o curso "${course}"`,
+    `com carga horária de ${String(hours).replace('.', ',')} hora(s)${date ? ' em ' + date.split('-').reverse().join('/') : ''}.`,
+    '',
+    '(documento de exemplo gerado para o protótipo)',
+  ]);
+}
+
+// ---------- Dados de exemplo ----------
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Retorna { categories, users, trainings }. Treinamentos com `seedCert` têm um
+// certificado PDF de exemplo (gerado por certificatePdf).
+export function buildSeed() {
+  const rand = rng(42);
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const uuid = () => globalThis.crypto.randomUUID();
+
+  const categories = [
+    [1, 'Treinamentos Técnicos', 'Técnicos', '#EF7D22', 10, 80],
+    [2, 'Aulas de Inglês', 'Inglês', '#22A9C4', 10, 80],
+    [3, 'Treinamentos das regras de negócio', 'Regra de negócio', '#7E57C2', null, 15],
+    [4, 'Eventos Corporativos', 'Eventos', '#6DAA2C', 5, 15],
+    [5, 'Treinamentos dos processos da Marlabs', 'Processos', '#3B78D8', null, null],
+    [6, 'Treinamentos Comportamentais', 'Comportamentais', '#D9547E', null, null],
+  ].map(([id, name, short, color, min_hours, max_hours], sort) => ({ id, name, short, color, min_hours, max_hours, sort }));
+
+  const users = [
+    { id: 1, name: 'Carla Mendes', email: 'carla.mendes@marlabs.com', role: 'hr', area: 'Recursos Humanos' },
+    { id: 2, name: 'Paulo Henrique', email: 'paulo.henrique@marlabs.com', role: 'hr', area: 'Recursos Humanos' },
+  ];
+  const emps = [
+    'Ana Souza', 'Bruno Lima', 'Camila Rocha', 'Daniel Alves', 'Eduarda Martins', 'Felipe Costa',
+    'Gabriela Nunes', 'Henrique Barros', 'Isabela Ferreira', 'João Pedro Ribeiro', 'Larissa Gomes',
+    'Marcos Teixeira', 'Natália Cardoso', 'Rafael Monteiro', 'Sofia Andrade', 'Thiago Moreira',
+    'Vanessa Pires', 'Lucas Carvalho',
+  ];
+  const areas = ['Engenharia', 'QA', 'Dados', 'Produto', 'Infraestrutura'];
+  const slug = (n) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(' ').filter((p) => p.length > 2 || p === 'joao').slice(0, 2).join('.');
+  const empIds = emps.map((n, i) => {
+    const id = 10 + i;
+    users.push({ id, name: n, email: `${slug(n)}@marlabs.com`, role: 'employee', area: pick(areas) });
+    return id;
+  });
+
+  const trainings = [];
+  const push = (t) => trainings.push({
+    id: trainings.length + 1, description: null, rejection_reason: null, batch_id: null,
+    seedCert: null, cert_name: null, cert_type: null, reviewed_by: null, reviewed_at: null, ...t,
+  });
+
+  const addEmp = (uid, cat, name, inst, hours, date, status, extra = {}) => {
+    const reviewer = status === 'pending' ? null : pick([1, 2]);
+    push({
+      user_id: uid, category_id: cat, name, institution: inst, description: extra.desc || null, hours, completion_date: date,
+      status, rejection_reason: extra.reason || null, source: 'employee',
+      seedCert: { userName: emps[uid - 10], course: name, hours, date },
+      cert_name: `certificado-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}.pdf`, cert_type: 'application/pdf',
+      created_by: uid, created_at: extra.created || `${date}T10:00:00`,
+      reviewed_by: reviewer, reviewed_at: reviewer ? `${date}T16:00:00` : null,
+    });
+  };
+  const addHr = (uid, cat, name, inst, hours, date, batch, by = 1) => push({
+    user_id: uid, category_id: cat, name, institution: inst, hours, completion_date: date, status: 'approved', source: 'hr',
+    batch_id: batch, created_by: by, created_at: `${date}T18:00:00`, reviewed_by: by, reviewed_at: `${date}T18:00:00`,
+  });
+
+  // Eventos corporativos lançados pelo RH em lote
+  const anaEvents = ['Merit Hugs Fev 2026', 'Merit Hugs Abril 2026', 'Merit Hugs Agosto 26', 'Strategy Road- Outubro 26', 'Merit Hugs Outubro 2026'];
+  for (const [n, h, d] of [
+    ['Merit Hugs Fev 2026', 1.5, '2026-02-20'],
+    ['Merit Hugs Abril 2026', 1, '2026-04-17'],
+    ['Merit Hugs Agosto 26', 1, '2026-08-21'],
+    ['Strategy Road- Outubro 26', 1, '2026-10-08'],
+    ['Merit Hugs Outubro 2026', 1, '2026-10-23'],
+    ['Merit Hugs', 1, '2025-11-14'],
+    ['Strategy Road 2025', 2, '2025-09-12'],
+  ]) {
+    const batch = uuid();
+    for (const uid of empIds) {
+      if (uid === 10 && !anaEvents.includes(n)) continue;
+      if (uid !== 10 && rand() < 0.2) continue;
+      addHr(uid, 4, n, 'Marlabs', h, d, batch, pick([1, 2]));
+    }
+  }
+  // Treinamentos lançados em lote pelo RH
+  for (const [cat, n, h, d] of [
+    [1, 'Marlabs Talks- QA', 1, '2026-05-14'],
+    [1, 'Marlabs Talks- Competência do Futuro com IA', 1.5, '2026-07-09'],
+    [5, 'Código de Ética e Conduta Marlabs', 1, '2026-03-03'],
+    [6, 'Workshop de Comunicação Não Violenta', 3, '2026-06-18'],
+  ]) {
+    const batch = uuid();
+    for (const uid of empIds) {
+      if (rand() < 0.3 && uid !== 10) continue;
+      if (uid === 10 && cat > 1) continue;
+      addHr(uid, cat, n, 'Marlabs', h, d, batch);
+    }
+  }
+
+  // Ana Souza — reproduz a lista atual do Pipefy
+  addEmp(10, 1, 'Trilha Treinamentos IA Microsoft', 'Microsoft Learn', 9, '2026-03-28', 'approved');
+  addEmp(10, 2, 'Certificado Internacional Inglês', 'EF SET', 1.5, '2026-06-02', 'approved');
+  addEmp(10, 1, 'iFood Camp', 'iFood', 2, '2026-08-05', 'approved');
+  addEmp(10, 1, 'Trilha Treinamentos IA Anthropic', 'Anthropic Academy', 6, '2026-11-12', 'approved');
+  addEmp(10, 2, 'Inglês para Negócios - Módulo 1', 'Open English', 6, '2026-11-30', 'pending', { created: '2026-12-02T09:12:00', desc: 'Curso online de inglês para negócios, módulo 1.' });
+  addEmp(10, 3, 'Regras de faturamento - Cliente Seguros', 'Marlabs', 3, '2026-09-10', 'rejected', { reason: 'Certificado ilegível. Por favor, reenvie o arquivo em PDF com a carga horária visível.' });
+
+  // Demais funcionários
+  const pool = {
+    1: [['AWS Cloud Practitioner', 'AWS Skill Builder', 12], ['Docker e Kubernetes na prática', 'Alura', 16], ['Scrum Fundamentals', 'Scrum.org', 8],
+      ['Azure Fundamentals AZ-900', 'Microsoft Learn', 10], ['Clean Code em Java', 'Udemy', 6], ['Power BI Avançado', 'DIO', 14],
+      ['Trilha Treinamentos IA Microsoft', 'Microsoft Learn', 9], ['Testes automatizados com Cypress', 'Alura', 8], ['Python para Dados', 'Coursera', 20]],
+    2: [['Aulas de Inglês - módulo intermediário', 'Wizard', 20], ['Inglês para Negócios', 'Open English', 15], ['Conversação em Inglês', 'EF English Live', 10], ['Certificado Internacional Inglês', 'EF SET', 1.5]],
+    3: [['Regras de negócio - Faturamento', 'Marlabs', 3], ['Onboarding de domínio - Seguros', 'Marlabs', 5], ['Regras de negócio - Cliente Varejo', 'Marlabs', 4]],
+    5: [['Processos internos - Onboarding', 'Marlabs', 2], ['LGPD na prática', 'Marlabs', 2]],
+    6: [['Inteligência Emocional', 'Sebrae', 3], ['Feedback e Liderança', 'FGV Online', 6]],
+  };
+  const dates2026 = () => `2026-${String(1 + Math.floor(rand() * 11)).padStart(2, '0')}-${String(1 + Math.floor(rand() * 27)).padStart(2, '0')}`;
+  for (const uid of empIds.slice(1)) {
+    const n = 2 + Math.floor(rand() * 6);
+    for (let i = 0; i < n; i++) {
+      const cat = pick([1, 1, 1, 2, 2, 3, 5, 6]);
+      const [name, inst, h] = pick(pool[cat]);
+      const d = rand() < 0.15 ? `2025-${String(3 + Math.floor(rand() * 9)).padStart(2, '0')}-15` : dates2026();
+      addEmp(uid, cat, name, inst, h, d, 'approved');
+    }
+  }
+  // Pendentes de aprovação (fila do RH)
+  [
+    [11, 1, 'AWS Solutions Architect Associate', 'AWS Skill Builder', 24, '2026-11-28'],
+    [12, 2, 'Aulas de Inglês - módulo avançado', 'Wizard', 18, '2026-12-01'],
+    [13, 1, 'Fundamentos de Terraform', 'HashiCorp Learn', 7, '2026-11-20'],
+    [14, 6, 'Gestão do Tempo', 'Sebrae', 2, '2026-11-25'],
+    [15, 1, 'Docker e Kubernetes na prática', 'Alura', 16, '2026-12-03'],
+    [16, 4, 'Meetup interno de Arquitetura', 'Marlabs', 2, '2026-11-27'],
+    [17, 2, 'Conversação em Inglês', 'EF English Live', 10, '2026-12-05'],
+    [19, 3, 'Regras de negócio - Cliente Varejo', 'Marlabs', 4, '2026-12-04'],
+    [21, 1, 'Python para Dados', 'Coursera', 20, '2026-12-08'],
+  ].forEach(([u, c, n, i, h, d], k) => addEmp(u, c, n, i, h, d, 'pending', { created: `2026-12-0${(k % 9) + 1}T1${k % 10}:30:00` }));
+  addEmp(18, 1, 'Curso de Excel básico', 'YouTube', 40, '2026-10-02', 'rejected', { reason: 'O comprovante não informa a carga horária nem o nome do participante.' });
+
+  return { categories, users, trainings };
+}
