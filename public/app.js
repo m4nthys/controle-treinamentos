@@ -248,15 +248,14 @@ async function renderProgress(el, userId) {
   const t = p.totals;
   el.innerHTML = `
     <div class="grid tiles">
-      <div class="card tile span2"><div class="lbl">Meta anual ${p.year}</div>
+      <div class="card tile span3"><div class="lbl">Meta anual ${p.year}</div>
         <div class="val">${fmtH(t.counted)}<small> / ${fmtH(t.goal)} MDUs</small><span class="goal-pct">${t.goalPct}%</span></div>
         <div class="meter big"><span style="width:${t.goalPct}%;background:${t.metGoal ? 'var(--good)' : 'var(--primary)'}"></span></div>
         <div class="row" style="margin-top:10px">${goalStatusText(t)}</div>
-        <div class="sub" style="margin-top:8px">${cycleText(p.year)}${t.approved > t.counted ? ` ${fmtH(t.approved - t.counted)} MDUs aprovados acima do máximo das categorias não contam.` : ''}</div></div>
+        <div class="sub" style="margin-top:8px">${cycleText(p.year)}</div>
+        ${t.approved > t.counted ? `<div class="sub">${fmtH(t.approved)} MDUs aprovados, mas ${fmtH(t.approved - t.counted)} ficaram acima do máximo das categorias e não contam para a meta.</div>` : ''}</div>
       <div class="card tile"><div class="lbl">Em análise pelo RH</div><div class="val">${fmtH(t.pending)}<small> MDUs</small></div>
         <div class="sub">Contam após aprovação</div></div>
-      <div class="card tile"><div class="lbl">Aprovados no ano</div><div class="val">${fmtH(t.approved)}<small> MDUs</small></div>
-        <div class="sub">Válidos para a meta: ${fmtH(t.counted)} (respeitando o máximo de cada categoria)</div></div>
     </div>
     <div class="section"><div class="row" style="margin-bottom:12px"><h2 style="margin:0">Progresso por categoria</h2><span class="spacer"></span>
       <span class="legend"><span class="row"><span style="width:2px;height:12px;background:#1c2333;display:inline-block"></span> mínimo</span><span class="row"><span style="width:18px;height:8px;border-radius:4px;background:#9aa4b8;opacity:.5;display:inline-block"></span> em análise</span></span></div>
