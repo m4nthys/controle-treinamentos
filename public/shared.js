@@ -13,25 +13,115 @@ export function categoryStatus(c, approved) {
   return { counted, status, excess: max != null ? Math.max(0, approved - max) : 0, missing: min != null ? Math.max(0, min - approved) : 0 };
 }
 
+export const DEFAULT_ANNUAL_GOAL = 100;
+
+// ---------- Categorias ----------
+// 4 categorias. As antigas "Comportamentais" (6) e "Processos da Marlabs" (5)
+// foram unidas a "Técnicos" (1) e "Eventos" (4).
+export const CATEGORIES = [
+  { id: 1, name: 'Treinamentos Técnicos e Comportamentais', short: 'Técnicos e Comportamentais', color: '#EF7D22', min_hours: 10, max_hours: 80, sort: 0 },
+  { id: 2, name: 'Aulas de Inglês', short: 'Inglês', color: '#22A9C4', min_hours: 10, max_hours: 80, sort: 1 },
+  { id: 3, name: 'Treinamentos das regras de negócio', short: 'Regra de negócio', color: '#7E57C2', min_hours: null, max_hours: 15, sort: 2 },
+  { id: 4, name: 'Eventos Corporativos e Processos Marlabs', short: 'Eventos e Processos', color: '#6DAA2C', min_hours: 5, max_hours: 15, sort: 3 },
+];
+export const CATEGORY_MERGES = { 6: 1, 5: 4 }; // id antigo -> id novo
+
+const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// Converte o texto da classificação (ex.: do Pipefy) para uma categoria atual.
+// adjusted=true quando o texto era de uma categoria que deixou de existir.
+export function mapCategory(text, cats) {
+  const t = norm(text);
+  if (!t) return null;
+  const exact = cats.find((c) => norm(c.name) === t || norm(c.short) === t);
+  if (exact) return { id: exact.id, adjusted: false };
+  if (t.includes('ingles') || t.includes('english')) return { id: 2, adjusted: false };
+  if (t.includes('regra')) return { id: 3, adjusted: false };
+  if (t.includes('tecnic')) return { id: 1, adjusted: false };
+  if (t.includes('comportament')) return { id: 1, adjusted: true };
+  if (t.includes('evento')) return { id: 4, adjusted: false };
+  if (t.includes('processo')) return { id: 4, adjusted: true };
+  return null;
+}
+
+// ---------- Importação de planilha ----------
+// Aceita: número serial do Excel, dd/mm/aaaa, dd/mm/aa, aaaa-mm-dd. Vazio -> null.
+export function parseDateValue(v) {
+  if (v == null || v === '') return { date: null };
+  if (typeof v === 'number' || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.round(Number(v)) * 86400000);
+    return { date: d.toISOString().slice(0, 10) };
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  let y, mo, d;
+  if (m) [, y, mo, d] = m;
+  else if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/))) { [, d, mo, y] = m; if (y.length === 2) y = '20' + y; }
+  else return { error: `Data inválida: "${s}"` };
+  const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const dt = new Date(iso + 'T00:00:00Z');
+  if (Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== iso) return { error: `Data inválida: "${s}"` };
+  return { date: iso };
+}
+export function parseHoursValue(v) {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^\d,.-]/g, '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 && n <= 1000 ? Math.round(n * 100) / 100 : null;
+}
+export const dupKey = (userId, name, date) => `${userId}|${norm(name)}|${date || ''}`;
+
+// rows: [{ line, email, employee, category, course, institution, hours, date }]
+// existing: Set de dupKey() dos treinamentos já cadastrados (não recusados).
+export function resolveImportRows(rows, { users, cats, existing }) {
+  const emps = users.filter((u) => u.role === 'employee');
+  const byEmail = new Map(emps.map((u) => [norm(u.email), u]));
+  const byName = new Map(emps.map((u) => [norm(u.name), u]));
+  const seen = new Set();
+  return rows.map((r) => {
+    const out = { line: r.line, course: String(r.course ?? '').trim(), institution: String(r.institution ?? '').trim() || null, raw: r };
+    const errors = [];
+    const u = (r.email && byEmail.get(norm(r.email))) || (r.employee && byName.get(norm(r.employee)));
+    if (u) { out.userId = u.id; out.userName = u.name; } else errors.push(r.email || r.employee ? `Funcionário não encontrado: ${r.email || r.employee}` : 'Funcionário não informado');
+    const cat = mapCategory(r.category, cats);
+    if (cat) {
+      const c = cats.find((x) => x.id === cat.id);
+      out.categoryId = c.id; out.categoryName = c.name; out.categoryColor = c.color;
+      if (cat.adjusted) out.adjustedFrom = String(r.category).trim();
+    } else errors.push(r.category ? `Classificação desconhecida: ${r.category}` : 'Classificação não informada');
+    if (!out.course) errors.push('Nome do treinamento não informado');
+    out.hours = parseHoursValue(r.hours);
+    if (out.hours == null) errors.push(String(r.hours ?? '').trim() ? `Horas inválidas: ${r.hours}` : 'Quantidade de horas não informada');
+    const d = parseDateValue(r.date);
+    if (d.error) errors.push(d.error); else out.date = d.date;
+    if (errors.length) return { ...out, status: 'error', message: errors.join(' · ') };
+    const key = dupKey(out.userId, out.course, out.date);
+    if (existing.has(key)) return { ...out, status: 'duplicate', message: 'Já cadastrado para este funcionário (mesmo nome e data)' };
+    if (seen.has(key)) return { ...out, status: 'duplicate', message: 'Linha repetida na planilha' };
+    seen.add(key);
+    return { ...out, status: out.adjustedFrom ? 'adjusted' : 'ok', message: out.adjustedFrom ? `Categoria ajustada: "${out.adjustedFrom}" → "${out.categoryName}"` : '' };
+  });
+}
+
 // cats: categorias ordenadas; sums(catId) => { approved, pending }
-export function summarizeProgress(cats, sums) {
+export function summarizeProgress(cats, sums, goal = DEFAULT_ANNUAL_GOAL) {
   const categories = cats.map((c) => {
     const { approved = 0, pending = 0 } = sums(c.id) || {};
     return { id: c.id, name: c.name, short: c.short, color: c.color, min: c.min_hours, max: c.max_hours, approved, pending, ...categoryStatus(c, approved) };
   });
   const withMin = categories.filter((c) => c.min != null && c.min > 0);
-  const goalTotal = withMin.reduce((s, c) => s + c.min, 0);
-  const goalDone = withMin.reduce((s, c) => s + Math.min(c.approved, c.min), 0);
+  const counted = categories.reduce((s, c) => s + c.counted, 0);
+  const below = withMin.filter((c) => c.approved < c.min);
   return {
     categories,
     totals: {
       approved: categories.reduce((s, c) => s + c.approved, 0),
-      counted: categories.reduce((s, c) => s + c.counted, 0),
+      counted,
       pending: categories.reduce((s, c) => s + c.pending, 0),
-      maxPossible: categories.every((c) => c.max != null) ? categories.reduce((s, c) => s + c.max, 0) : null,
-      goalPct: goalTotal ? Math.round((goalDone / goalTotal) * 100) : 100,
-      catsWithMin: withMin.length,
-      catsMet: withMin.filter((c) => c.approved >= c.min).length,
+      goal,
+      goalPct: goal ? Math.min(100, Math.round((counted / goal) * 100)) : 100,
+      missingToGoal: Math.max(0, goal - counted),
+      minsMissing: below.map((c) => c.short),
+      // meta cumprida = atingiu a meta anual de MDUs E todos os mínimos por categoria
+      metGoal: counted >= goal && below.length === 0,
     },
   };
 }
@@ -91,14 +181,7 @@ export function buildSeed() {
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
   const uuid = () => globalThis.crypto.randomUUID();
 
-  const categories = [
-    [1, 'Treinamentos Técnicos', 'Técnicos', '#EF7D22', 10, 80],
-    [2, 'Aulas de Inglês', 'Inglês', '#22A9C4', 10, 80],
-    [3, 'Treinamentos das regras de negócio', 'Regra de negócio', '#7E57C2', null, 15],
-    [4, 'Eventos Corporativos', 'Eventos', '#6DAA2C', 5, 15],
-    [5, 'Treinamentos dos processos da Marlabs', 'Processos', '#3B78D8', null, null],
-    [6, 'Treinamentos Comportamentais', 'Comportamentais', '#D9547E', null, null],
-  ].map(([id, name, short, color, min_hours, max_hours], sort) => ({ id, name, short, color, min_hours, max_hours, sort }));
+  const categories = CATEGORIES.map((c) => ({ ...c }));
 
   const users = [
     { id: 1, name: 'Carla Mendes', email: 'carla.mendes@marlabs.com', role: 'hr', area: 'Recursos Humanos' },
@@ -119,9 +202,11 @@ export function buildSeed() {
   });
 
   const trainings = [];
+  // os dados de exemplo ainda usam os ids antigos (5 e 6); aqui são unidos às categorias atuais
   const push = (t) => trainings.push({
     id: trainings.length + 1, description: null, rejection_reason: null, batch_id: null,
     seedCert: null, cert_name: null, cert_type: null, reviewed_by: null, reviewed_at: null, ...t,
+    category_id: CATEGORY_MERGES[t.category_id] ?? t.category_id,
   });
 
   const addEmp = (uid, cat, name, inst, hours, date, status, extra = {}) => {
@@ -215,5 +300,12 @@ export function buildSeed() {
   ].forEach(([u, c, n, i, h, d], k) => addEmp(u, c, n, i, h, d, 'pending', { created: `2026-12-0${(k % 9) + 1}T1${k % 10}:30:00` }));
   addEmp(18, 1, 'Curso de Excel básico', 'YouTube', 40, '2026-10-02', 'rejected', { reason: 'O comprovante não informa a carga horária nem o nome do participante.' });
 
-  return { categories, users, trainings };
+  // alguns funcionários mais adiantados, para o painel mostrar quem já cumpriu a meta
+  [[11, '2026-05-22'], [14, '2026-06-12'], [17, '2026-04-03'], [20, '2026-07-17'], [23, '2026-09-04'], [26, '2026-03-27']].forEach(([uid, d], k) => {
+    addEmp(uid, 1, k % 2 ? 'Formação Full Stack' : 'Formação em Engenharia de Dados', k % 2 ? 'Rocketseat' : 'DSA', 36 + k * 4, d, 'approved');
+    addEmp(uid, 2, 'Inglês intensivo - semestre', 'Wizard', 28 + k * 3, d.replace(/-(\d\d)-/, (m, mm) => `-${String(Math.min(11, Number(mm) + 2)).padStart(2, '0')}-`), 'approved');
+    addEmp(uid, 4, 'Integração e processos Marlabs', 'Marlabs', 3, d, 'approved');
+  });
+
+  return { categories, users, trainings, settings: { annual_goal: DEFAULT_ANNUAL_GOAL } };
 }

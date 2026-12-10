@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
-import { summarizeProgress } from './public/shared.js';
+import { summarizeProgress, resolveImportRows, dupKey } from './public/shared.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(ROOT, 'data');
@@ -108,8 +108,11 @@ function listTrainings(me, q) {
   return all(`${TRAINING_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 2000`, ...p);
 }
 
+const annualGoal = () => Number(get(`SELECT value FROM settings WHERE key='annual_goal'`)?.value || 100);
+
 function progressFor(userIds, year) {
   const cats = all('SELECT * FROM categories ORDER BY sort');
+  const goal = annualGoal();
   const rows = all(`SELECT t.user_id, t.category_id, t.status, SUM(t.hours) AS h FROM trainings t
     WHERE t.status IN ('approved','pending') AND ${YEAR_EXPR}=? AND t.user_id IN (${userIds.map(() => '?').join(',') || 'NULL'})
     GROUP BY t.user_id, t.category_id, t.status`, String(year), ...userIds);
@@ -120,7 +123,7 @@ function progressFor(userIds, year) {
     result[uid] = summarizeProgress(cats, (cid) => ({
       approved: map.get(`${uid}:${cid}:approved`) || 0,
       pending: map.get(`${uid}:${cid}:pending`) || 0,
-    }));
+    }), goal);
   }
   return result;
 }
@@ -157,6 +160,37 @@ route('PUT', '/api/categories/:id', async ({ me, params, req }) => {
   if (min != null && max != null && min > max) throw new HttpError(400, 'O mínimo não pode ser maior que o máximo.');
   db.prepare('UPDATE categories SET min_hours=?, max_hours=? WHERE id=?').run(min, max, Number(params.id));
   return get('SELECT * FROM categories WHERE id=?', Number(params.id));
+});
+
+route('GET', '/api/settings', () => ({ annualGoal: annualGoal() }));
+
+route('PUT', '/api/settings', async ({ me, req }) => {
+  requireHr(me);
+  const b = await readJson(req);
+  const goal = parseFloat(String(b.annualGoal ?? '').replace(',', '.'));
+  if (!Number.isFinite(goal) || goal <= 0 || goal > 10000) throw new HttpError(400, 'Meta anual inválida.');
+  db.prepare(`INSERT INTO settings (key,value) VALUES ('annual_goal',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(String(goal));
+  return { annualGoal: goal };
+});
+
+// Importação de planilha: commit=false só valida (pré-visualização); commit=true grava
+// as linhas válidas como treinamentos aprovados.
+route('POST', '/api/import', async ({ me, req }) => {
+  requireHr(me);
+  const b = await readJson(req);
+  if (!Array.isArray(b.rows) || !b.rows.length) throw new HttpError(400, 'A planilha não tem linhas.');
+  if (b.rows.length > 20000) throw new HttpError(400, 'Planilha muito grande (máx. 20.000 linhas).');
+  const existing = new Set(all(`SELECT user_id, name, completion_date FROM trainings WHERE status<>'rejected'`).map((t) => dupKey(t.user_id, t.name, t.completion_date)));
+  const result = resolveImportRows(b.rows, { users: all('SELECT * FROM users'), cats: all('SELECT * FROM categories'), existing });
+  const valid = result.filter((r) => r.status === 'ok' || r.status === 'adjusted');
+  let created = 0;
+  if (b.commit && valid.length) {
+    const batch = 'import-' + crypto.randomUUID(); const ts = now();
+    const ins = db.prepare(`INSERT INTO trainings (user_id,category_id,name,institution,description,hours,completion_date,status,source,batch_id,created_by,created_at,reviewed_by,reviewed_at)
+      VALUES (?,?,?,?,?,?,?,'approved','hr',?,?,?,?,?)`);
+    tx(() => valid.forEach((r) => { ins.run(r.userId, r.categoryId, r.course, r.institution, r.adjustedFrom ? `Classificação original: ${r.adjustedFrom}` : null, r.hours, r.date, batch, me.id, ts, me.id, ts); created++; }));
+  }
+  return { created, rows: result.map(({ raw, ...r }) => r) };
 });
 
 route('GET', '/api/trainings', ({ me, url }) => listTrainings(me, url.searchParams));
@@ -231,7 +265,15 @@ route('GET', '/api/overview', ({ me, url }) => {
   const year = url.searchParams.get('year') || String(new Date().getFullYear());
   const emps = all(`SELECT id,name,email,area FROM users WHERE role='employee' ORDER BY name`);
   const prog = progressFor(emps.map((e) => e.id), year);
-  return { year, years: yearsFor(null), categories: all('SELECT * FROM categories ORDER BY sort'), employees: emps.map((e) => ({ ...e, ...prog[e.id] })) };
+  const monthly = Array(12).fill(0);
+  for (const r of all(`SELECT substr(COALESCE(t.completion_date, t.created_at),6,2) AS m, SUM(t.hours) AS h FROM trainings t
+    WHERE t.status='approved' AND ${YEAR_EXPR}=? GROUP BY m`, year)) monthly[Number(r.m) - 1] = r.h;
+  return {
+    year, years: yearsFor(null), goal: annualGoal(), monthly,
+    pendingCount: get(`SELECT COUNT(*) n FROM trainings WHERE status='pending'`).n,
+    categories: all('SELECT * FROM categories ORDER BY sort'),
+    employees: emps.map((e) => ({ ...e, ...prog[e.id] })),
+  };
 });
 
 route('GET', '/api/files/:id', ({ me, params, res }) => {

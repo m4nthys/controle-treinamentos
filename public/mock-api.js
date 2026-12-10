@@ -1,7 +1,7 @@
 // Modo demonstração: API simulada no navegador, usada quando não há servidor
 // (ex.: GitHub Pages). Mesmas rotas e regras do server.js; dados salvos no
 // localStorage de quem está acessando.
-import { buildSeed, summarizeProgress, certificatePdf } from './shared.js';
+import { buildSeed, summarizeProgress, certificatePdf, resolveImportRows, dupKey, CATEGORIES, CATEGORY_MERGES, DEFAULT_ANNUAL_GOAL } from './shared.js';
 
 const KEY = 'treinamentos-demo-v1';
 const FILE_KEY = (id) => `treinamentos-demo-file-${id}`;
@@ -19,8 +19,17 @@ function load() {
   if (db) return db;
   try { db = JSON.parse(ls.get(KEY)); } catch { db = null; }
   if (!db || !db.trainings) db = buildSeed();
+  migrate();
   return db;
 }
+// Dados salvos antes da união de categorias (mesma regra do db.js)
+function migrate() {
+  for (const t of db.trainings) t.category_id = CATEGORY_MERGES[t.category_id] ?? t.category_id;
+  db.categories = db.categories.filter((c) => !CATEGORY_MERGES[c.id]);
+  for (const c of db.categories) { const n = CATEGORIES.find((x) => x.id === c.id); if (n) Object.assign(c, { name: n.name, short: n.short, color: n.color, sort: n.sort }); }
+  db.settings ||= { annual_goal: DEFAULT_ANNUAL_GOAL };
+}
+const goal = () => Number(db.settings?.annual_goal || DEFAULT_ANNUAL_GOAL);
 const save = () => ls.set(KEY, JSON.stringify(db));
 
 export function resetDemo() {
@@ -105,7 +114,7 @@ function progressFor(uid, year) {
     const s = (sums[t.category_id] ||= { approved: 0, pending: 0 });
     s[t.status] += t.hours;
   }
-  return summarizeProgress(sortedCats(), (cid) => sums[cid]);
+  return summarizeProgress(sortedCats(), (cid) => sums[cid], goal());
 }
 function yearsFor(uid) {
   const ys = new Set(db.trainings.filter((t) => !uid || t.user_id === uid).map(yearOf));
@@ -134,6 +143,39 @@ route('PUT', '/api/categories/:id', true, ({ me, params, body }) => {
   c.min_hours = min; c.max_hours = max;
   save();
   return c;
+});
+route('GET', '/api/settings', false, () => ({ annualGoal: goal() }));
+route('PUT', '/api/settings', true, ({ me, body }) => {
+  requireHr(me);
+  const g = parseFloat(String(body.annualGoal ?? '').replace(',', '.'));
+  if (!Number.isFinite(g) || g <= 0 || g > 10000) fail('Meta anual inválida.');
+  db.settings.annual_goal = g;
+  save();
+  return { annualGoal: g };
+});
+route('POST', '/api/import', true, ({ me, body }) => {
+  requireHr(me);
+  if (!Array.isArray(body.rows) || !body.rows.length) fail('A planilha não tem linhas.');
+  if (body.rows.length > 20000) fail('Planilha muito grande (máx. 20.000 linhas).');
+  const existing = new Set(db.trainings.filter((t) => t.status !== 'rejected').map((t) => dupKey(t.user_id, t.name, t.completion_date)));
+  const result = resolveImportRows(body.rows, { users: db.users, cats: db.categories, existing });
+  const valid = result.filter((r) => r.status === 'ok' || r.status === 'adjusted');
+  let created = 0;
+  if (body.commit && valid.length) {
+    const batch = 'import-' + crypto.randomUUID(), ts = now();
+    let id = nextId();
+    for (const r of valid) {
+      db.trainings.push({
+        id: id++, user_id: r.userId, category_id: r.categoryId, name: r.course, institution: r.institution,
+        description: r.adjustedFrom ? `Classificação original: ${r.adjustedFrom}` : null, hours: r.hours, completion_date: r.date,
+        status: 'approved', rejection_reason: null, source: 'hr', batch_id: batch, seedCert: null, hasFile: false, cert_name: null, cert_type: null,
+        created_by: me.id, created_at: ts, reviewed_by: me.id, reviewed_at: ts,
+      });
+      created++;
+    }
+    save();
+  }
+  return { created, rows: result.map(({ raw, ...r }) => r) };
 });
 route('GET', '/api/trainings', true, ({ me, q }) => listTrainings(me, q));
 route('POST', '/api/trainings', true, ({ me, body }) => {
@@ -211,7 +253,13 @@ route('GET', '/api/overview', true, ({ me, q }) => {
   requireHr(me);
   const year = q.get('year') || thisYear();
   const emps = db.users.filter((u) => u.role === 'employee').sort((a, b) => a.name.localeCompare(b.name));
-  return { year, years: yearsFor(null), categories: sortedCats(), employees: emps.map((e) => ({ ...e, ...progressFor(e.id, year) })) };
+  const monthly = Array(12).fill(0);
+  for (const t of db.trainings) if (t.status === 'approved' && yearOf(t) === String(year)) monthly[Number((t.completion_date || t.created_at).slice(5, 7)) - 1] += t.hours;
+  return {
+    year, years: yearsFor(null), goal: goal(), monthly,
+    pendingCount: db.trainings.filter((t) => t.status === 'pending').length,
+    categories: sortedCats(), employees: emps.map((e) => ({ ...e, ...progressFor(e.id, year) })),
+  };
 });
 
 export async function mockApi(url, { method = 'GET', body } = {}, uid) {

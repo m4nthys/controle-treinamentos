@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { buildSeed, certificatePdf } from './public/shared.js';
+import { buildSeed, certificatePdf, CATEGORIES, CATEGORY_MERGES, DEFAULT_ANNUAL_GOAL } from './public/shared.js';
 
 const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS trainings (
 );
 CREATE INDEX IF NOT EXISTS ix_tr_user ON trainings(user_id);
 CREATE INDEX IF NOT EXISTS ix_tr_status ON trainings(status);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
 export function openDb(file, uploadsDir) {
@@ -54,7 +55,23 @@ export function openDb(file, uploadsDir) {
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
   if (fresh) seed(db, uploadsDir);
+  migrate(db);
   return db;
+}
+
+// Bases criadas antes da união de categorias: move os treinamentos das categorias
+// removidas para as novas e atualiza nomes/cores.
+function migrate(db) {
+  db.exec('BEGIN');
+  try {
+    for (const [from, to] of Object.entries(CATEGORY_MERGES)) {
+      db.prepare('UPDATE trainings SET category_id=? WHERE category_id=?').run(to, Number(from));
+      db.prepare('DELETE FROM categories WHERE id=?').run(Number(from));
+    }
+    for (const c of CATEGORIES) db.prepare('UPDATE categories SET name=?, short=?, color=?, sort=? WHERE id=?').run(c.name, c.short, c.color, c.sort, c.id);
+    db.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('annual_goal', ?)`).run(String(DEFAULT_ANNUAL_GOAL));
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
 function seed(db, uploadsDir) {

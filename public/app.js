@@ -65,7 +65,8 @@ const gem = (color) => `<svg class="gem" viewBox="0 0 32 32" aria-hidden="true">
   <polygon points="16,2 28,9 16,14 4,9" fill="#fff" opacity=".35"/>
   <polygon points="16,14 28,9 28,23 16,30" fill="#000" opacity=".12"/>
   <polygon points="10,11 16,8 22,11 16,14" fill="#fff" opacity=".45"/></svg>`;
-const ICONS = { dashboard: '◧', treinamentos: '☰', enviar: '⇪', aprovacoes: '✓', lancar: '＋', funcionarios: '👥', categorias: '⚙' };
+const ICONS = { dashboard: '◧', painel: '◧', treinamentos: '☰', enviar: '⇪', aprovacoes: '✓', lancar: '＋', importar: '⇧', funcionarios: '👥', categorias: '⚙' };
+const sourceLabel = (t) => (t.source !== 'hr' ? '' : String(t.batch_id || '').startsWith('import-') ? 'Importado por planilha' : 'Lançado pelo RH');
 
 // ---------- regras / textos ----------
 function ruleText(c) {
@@ -97,10 +98,28 @@ async function boot() {
     S.me = { id: uid };
     try { S.me = await api('/api/me'); } catch { S.me = null; store.set('uid', null); }
   }
-  if (S.me) S.cats = await api('/api/categories');
+  if (S.me) await loadRef();
   window.addEventListener('hashchange', route);
   route();
 }
+
+// dados de referência: categorias e meta anual
+async function loadRef() {
+  [S.cats, S.goal] = await Promise.all([api('/api/categories'), api('/api/settings').then((s) => s.annualGoal)]);
+}
+
+// tooltip simples para os gráficos: qualquer elemento com data-tip
+document.addEventListener('mousemove', (e) => {
+  let tip = document.getElementById('tip');
+  if (!tip) { tip = document.createElement('div'); tip.id = 'tip'; document.body.appendChild(tip); }
+  const el = e.target.closest?.('[data-tip]');
+  if (!el) { tip.style.display = 'none'; return; }
+  tip.textContent = el.dataset.tip;
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + 'px';
+  tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 10 : e.clientY + 14) + 'px';
+});
 
 async function renderLogin() {
   const users = await api('/api/users');
@@ -129,8 +148,8 @@ async function renderLogin() {
     store.set('uid', id);
     S.me = { id };
     S.me = await api('/api/me');
-    S.cats = await api('/api/categories');
-    location.hash = S.me.role === 'hr' ? '#/aprovacoes' : '#/dashboard';
+    await loadRef();
+    location.hash = S.me.role === 'hr' ? '#/painel' : '#/dashboard';
     route();
   };
   $$('.opt').forEach((b) => b.addEventListener('click', () => enter(b.dataset.uid)));
@@ -139,8 +158,10 @@ async function renderLogin() {
 
 function navItems() {
   if (S.me.role === 'hr') return [
+    ['painel', 'Painel geral'],
     ['aprovacoes', 'Aprovações', S.me.pendingCount],
     ['lancar', 'Lançar treinamento'],
+    ['importar', 'Importar planilha'],
     ['treinamentos', 'Todos os treinamentos'],
     ['funcionarios', 'Funcionários'],
     ['categorias', 'Categorias e regras'],
@@ -175,10 +196,10 @@ async function route() {
   const [p, qs] = location.hash.slice(1).split('?');
   const parts = p.split('/').filter(Boolean);
   const views = S.me.role === 'hr'
-    ? { aprovacoes: vApprovals, lancar: vLaunch, treinamentos: vAllTrainings, funcionarios: vEmployees, funcionario: vEmployee, categorias: vCategories }
+    ? { painel: vHrDashboard, aprovacoes: vApprovals, lancar: vLaunch, importar: vImport, treinamentos: vAllTrainings, funcionarios: vEmployees, funcionario: vEmployee, categorias: vCategories }
     : { dashboard: vDashboard, treinamentos: vMyTrainings, enviar: vSubmit };
   const v = views[parts[0]];
-  if (!v) { location.hash = S.me.role === 'hr' ? '#/aprovacoes' : '#/dashboard'; return; }
+  if (!v) { location.hash = S.me.role === 'hr' ? '#/painel' : '#/dashboard'; return; }
   renderShell(parts[0]);
   const main = $('#main');
   main.innerHTML = '<div class="loading">Carregando…</div>';
@@ -210,20 +231,32 @@ function catCard(c) {
   </div>`;
 }
 
+function goalStatusText(t) {
+  if (t.metGoal) return '<span class="pill good">✓ Meta anual cumprida</span>';
+  if (t.counted >= t.goal) return `<span class="pill warn">${fmtH(t.goal)} MDUs atingidos, mas falta o mínimo de: ${esc(t.minsMissing.join(', '))}</span>`;
+  return `<span class="pill neutral">Faltam ${fmtH(t.missingToGoal)} MDUs</span>${t.minsMissing.length ? ` <span class="pill warn">Mínimo pendente: ${esc(t.minsMissing.join(', '))}</span>` : ''}`;
+}
+function cycleText(year) {
+  const y = Number(year), now = new Date().getFullYear();
+  if (y < now) return `Ciclo ${y} encerrado em 31/12/${y}.`;
+  if (y > now) return `Ciclo ${y} ainda não iniciado.`;
+  return `Ciclo ${y}: de 01/01 a 31/12. A contagem zera em 01/01/${y + 1}.`;
+}
+
 async function renderProgress(el, userId) {
   const p = await api(`/api/progress?year=${S.year}${userId ? `&userId=${userId}` : ''}`);
   const t = p.totals;
-  const below = p.categories.filter((c) => c.status === 'below');
   el.innerHTML = `
     <div class="grid tiles">
-      <div class="card tile"><div class="lbl">MDUs válidos em ${p.year}</div><div class="val">${fmtH(t.counted)}${t.maxPossible ? `<small> / ${fmtH(t.maxPossible)}</small>` : ''}</div>
-        <div class="sub">${t.approved > t.counted ? `${fmtH(t.approved)} aprovados · ${fmtH(t.approved - t.counted)} acima do máximo` : 'Horas aprovadas que contam para a pontuação'}</div></div>
-      <div class="card tile"><div class="lbl">Meta mínima</div><div class="val">${t.goalPct}%</div>
-        <div class="meter"><span style="width:${t.goalPct}%;background:${t.goalPct >= 100 ? 'var(--good)' : 'var(--primary)'}"></span></div></div>
-      <div class="card tile"><div class="lbl">Categorias com mínimo atingido</div><div class="val">${t.catsMet}<small> / ${t.catsWithMin}</small></div>
-        <div class="sub">${below.length ? 'Pendente: ' + below.map((c) => esc(c.short)).join(', ') : 'Todos os mínimos atingidos 🎉'}</div></div>
+      <div class="card tile span2"><div class="lbl">Meta anual ${p.year}</div>
+        <div class="val">${fmtH(t.counted)}<small> / ${fmtH(t.goal)} MDUs</small><span class="goal-pct">${t.goalPct}%</span></div>
+        <div class="meter big"><span style="width:${t.goalPct}%;background:${t.metGoal ? 'var(--good)' : 'var(--primary)'}"></span></div>
+        <div class="row" style="margin-top:10px">${goalStatusText(t)}</div>
+        <div class="sub" style="margin-top:8px">${cycleText(p.year)}${t.approved > t.counted ? ` ${fmtH(t.approved - t.counted)} MDUs aprovados acima do máximo das categorias não contam.` : ''}</div></div>
       <div class="card tile"><div class="lbl">Em análise pelo RH</div><div class="val">${fmtH(t.pending)}<small> MDUs</small></div>
         <div class="sub">Contam após aprovação</div></div>
+      <div class="card tile"><div class="lbl">Aprovados no ano</div><div class="val">${fmtH(t.approved)}<small> MDUs</small></div>
+        <div class="sub">Válidos para a meta: ${fmtH(t.counted)} (respeitando o máximo de cada categoria)</div></div>
     </div>
     <div class="section"><div class="row" style="margin-bottom:12px"><h2 style="margin:0">Progresso por categoria</h2><span class="spacer"></span>
       <span class="legend"><span class="row"><span style="width:2px;height:12px;background:#1c2333;display:inline-block"></span> mínimo</span><span class="row"><span style="width:18px;height:8px;border-radius:4px;background:#9aa4b8;opacity:.5;display:inline-block"></span> em análise</span></span></div>
@@ -246,7 +279,7 @@ function trainingsTable(rows, { showUser = false, selectable = false, actions = 
     ${selectable ? `<td><input type="checkbox" data-sel value="${t.id}" aria-label="Selecionar"></td>` : ''}
     ${showUser ? `<td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(t.user_name)}</span><div><a href="#/funcionario/${t.user_id}">${esc(t.user_name)}</a><div class="small muted">${esc(t.user_email)}</div></div></div></td>` : ''}
     ${compact ? '' : `<td>${catTag(t)}</td>`}
-    <td>${compact ? `<div class="small" style="margin-bottom:2px">${catTag(t)}</div>` : ''}<a href="javascript:void 0" data-detail="${t.id}"><b>${esc(t.name)}</b></a><div class="small muted">${esc(t.institution || '')}${t.source === 'hr' ? `${t.institution ? ' · ' : ''}Lançado pelo RH` : ''}</div>
+    <td>${compact ? `<div class="small" style="margin-bottom:2px">${catTag(t)}</div>` : ''}<a href="javascript:void 0" data-detail="${t.id}"><b>${esc(t.name)}</b></a><div class="small muted">${esc(t.institution || '')}${t.source === 'hr' ? `${t.institution ? ' · ' : ''}${sourceLabel(t)}` : ''}</div>
       ${t.status === 'rejected' && t.rejection_reason ? `<div class="reason">Motivo: ${esc(t.rejection_reason)}</div>` : ''}</td>
     <td class="num"><b>${fmtH(t.hours)}</b></td>
     <td class="nowrap">${fmtD(t.completion_date)}</td>
@@ -269,7 +302,7 @@ function showDetail(t) {
       <dt>Descrição</dt><dd>${esc(t.description || '—')}</dd>
       <dt>Quantidade de horas</dt><dd><b>${fmtH(t.hours)}</b></dd>
       <dt>Data de conclusão</dt><dd>${fmtD(t.completion_date)}</dd>
-      <dt>Origem</dt><dd>${t.source === 'hr' ? `Lançado pelo RH (${esc(t.creator_name || '')})` : 'Enviado pelo funcionário'} em ${fmtDT(t.created_at)}</dd>
+      <dt>Origem</dt><dd>${t.source === 'hr' ? `${sourceLabel(t)} (${esc(t.creator_name || '')})` : 'Enviado pelo funcionário'} em ${fmtDT(t.created_at)}</dd>
       <dt>Status</dt><dd>${STATUS[t.status]} ${t.reviewer_name && t.source !== 'hr' ? `<span class="small muted">por ${esc(t.reviewer_name)} em ${fmtDT(t.reviewed_at)}</span>` : ''}</dd>
       ${t.rejection_reason ? `<dt>Justificativa</dt><dd style="color:var(--bad)">${esc(t.rejection_reason)}</dd>` : ''}
       <dt>Certificado</dt><dd>${t.has_cert ? `<a href="${fileUrl(t.id)}" target="_blank" rel="noopener">${esc(t.cert_name)}</a>` : '—'}</dd>
@@ -413,6 +446,7 @@ async function vSubmit(main) {
       <li>O RH analisa e aprova ou recusa (com justificativa).</li>
       <li>Após aprovado, as horas entram no seu progresso (1 hora = 1 MDU).</li>
       <li>Horas acima do máximo da categoria não são contabilizadas.</li>
+      <li>A meta anual é de <b>${fmtH(S.goal)} MDUs</b>, respeitando o mínimo de cada categoria. A contagem zera todo 1º de janeiro.</li>
     </ol>
     <h2 style="margin-top:20px">Regras por categoria</h2>
     ${S.cats.map((c) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap">${gem(c.color)}<span style="flex:1">${esc(c.name)}</span><span class="small muted nowrap">${ruleText(c)}</span></div>`).join('')}
@@ -618,9 +652,9 @@ async function vLaunch(main, _parts, qs) {
 }
 
 async function vEmployees(main) {
-  main.innerHTML = `<div class="page-head"><div><h1>Funcionários</h1><p>Situação de cada funcionário em relação ao mínimo e máximo de cada categoria.</p></div><span id="ysel"></span></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Funcionários</h1><p>Situação de cada funcionário na meta anual e no mínimo/máximo de cada categoria.</p></div><span id="ysel"></span></div>
     <div class="filters"><input type="search" id="f-emp" placeholder="Buscar funcionário…">
-      <select id="f-sit"><option value="">Todas as situações</option><option value="below">Com mínimo pendente</option><option value="ok">Todos os mínimos atingidos</option></select>
+      <select id="f-sit"><option value="">Todas as situações</option><option value="met">Meta cumprida</option><option value="notmet">Meta não cumprida</option><option value="below">Com mínimo pendente</option></select>
       <span class="spacer"></span>
       <span class="legend"><span class="cell-v below">abaixo do mín.</span><span class="cell-v ok">mín. atingido</span><span class="cell-v max">máx. atingido</span><span class="cell-v none">sem regra</span></span></div>
     <div id="list"></div>`;
@@ -628,17 +662,18 @@ async function vEmployees(main) {
   const draw = () => {
     const q = $('#f-emp').value.toLowerCase(), sit = $('#f-sit').value;
     const rows = data.employees.filter((e) => (!q || e.name.toLowerCase().includes(q) || e.email.toLowerCase().includes(q))
-      && (!sit || (sit === 'below' ? e.totals.catsMet < e.totals.catsWithMin : e.totals.catsMet === e.totals.catsWithMin)));
+      && (!sit || (sit === 'met' ? e.totals.metGoal : sit === 'notmet' ? !e.totals.metGoal : e.totals.minsMissing.length > 0)));
     $('#list').innerHTML = `<div class="table-wrap"><table class="matrix"><thead><tr><th>Funcionário</th>
       ${data.categories.map((c) => `<th class="cell" title="${esc(c.name)} — ${ruleText(c)}"><span class="tag"><span class="dot" style="background:${c.color}"></span>${esc(c.short)}</span><div class="small" style="text-transform:none;font-weight:400">${c.min_hours != null ? 'mín ' + fmtH(c.min_hours) : '—'} / ${c.max_hours != null ? 'máx ' + fmtH(c.max_hours) : '—'}</div></th>`).join('')}
-      <th class="num">MDUs válidos</th><th class="num">Meta</th><th class="num">Em análise</th></tr></thead><tbody>
+      <th>Meta anual (${fmtH(data.goal)} MDUs)</th><th class="num">Em análise</th></tr></thead><tbody>
       ${rows.map((e) => `<tr class="clickable" data-go="${e.id}"><td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(e.name)}</span><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.area || '')}</div></div></div></td>
         ${e.categories.map((c) => `<td class="cell"><span class="cell-v ${c.status}" title="${esc(c.name)}: ${fmtH(c.approved)} aprovadas">${fmtH(c.approved)}</span></td>`).join('')}
-        <td class="num"><b>${fmtH(e.totals.counted)}</b></td>
-        <td class="num"><span class="pill ${e.totals.goalPct >= 100 ? 'good' : 'warn'}">${e.totals.goalPct}%</span></td>
+        <td class="nowrap"><div class="row" style="flex-wrap:nowrap;gap:10px"><div><b>${fmtH(e.totals.counted)}</b><span class="muted"> / ${fmtH(e.totals.goal)}</span>
+          <div class="meter mini"><span style="width:${e.totals.goalPct}%;background:${e.totals.metGoal ? 'var(--good)' : 'var(--primary)'}"></span></div></div>
+          ${e.totals.metGoal ? '<span class="pill good">✓ Cumprida</span>' : `<span class="pill neutral">${e.totals.goalPct}%</span>`}</div></td>
         <td class="num">${e.totals.pending ? fmtH(e.totals.pending) : '<span class="muted">—</span>'}</td></tr>`).join('') || `<tr><td colspan="99" class="empty">Nenhum funcionário encontrado.</td></tr>`}
       </tbody></table></div>
-      <div class="table-foot"><span>${rows.length} funcionário(s) · ${rows.filter((e) => e.totals.catsMet === e.totals.catsWithMin).length} com todos os mínimos atingidos</span><span>Clique em um funcionário para ver o detalhe</span></div>`;
+      <div class="table-foot"><span>${rows.length} funcionário(s) · ${rows.filter((e) => e.totals.metGoal).length} com a meta anual cumprida · ${cycleText(data.year)}</span><span>Clique em um funcionário para ver o detalhe</span></div>`;
     $$('[data-go]').forEach((tr) => (tr.onclick = () => (location.hash = '#/funcionario/' + tr.dataset.go)));
   };
   const load = async () => {
@@ -686,8 +721,11 @@ async function vEmployee(main, [id]) {
 }
 
 async function vCategories(main) {
-  S.cats = await api('/api/categories');
-  main.innerHTML = `<div class="page-head"><div><h1>Categorias e regras</h1><p>Mínimo e máximo de MDUs (horas) por categoria, por ano. Horas acima do máximo não são contabilizadas.</p></div></div>
+  await loadRef();
+  main.innerHTML = `<div class="page-head"><div><h1>Categorias e regras</h1><p>Meta anual e mínimo/máximo de MDUs (horas) por categoria. Horas acima do máximo não são contabilizadas.</p></div></div>
+    <div class="card" style="margin-bottom:20px"><h2>Meta anual por funcionário</h2>
+      <div class="row"><input type="number" id="goal" min="1" step="1" value="${S.goal}" style="width:140px"><span class="muted">MDUs por ano</span><button class="btn sm primary" id="goal-save">Salvar</button></div>
+      <p class="muted small" style="margin:10px 0 0">A meta é anual: a contagem de cada funcionário zera em 1º de janeiro (vale a data de conclusão do treinamento). Para cumprir a meta é preciso atingir os MDUs do ano <b>e</b> o mínimo de cada categoria.</p></div>
     <div class="table-wrap"><table><thead><tr><th>Categoria</th><th style="width:160px">Mínimo (MDUs)</th><th style="width:160px">Máximo (MDUs)</th><th>Regra atual</th><th></th></tr></thead><tbody>
     ${S.cats.map((c) => `<tr data-id="${c.id}"><td><div class="row" style="flex-wrap:nowrap">${gem(c.color)}<b>${esc(c.name)}</b></div></td>
       <td><input type="number" min="0" step="0.5" data-min value="${c.min_hours ?? ''}" placeholder="sem mínimo"></td>
@@ -703,6 +741,177 @@ async function vCategories(main) {
       vCategories(main);
     } catch (e) { toast(e.message, true); }
   }));
+  $('#goal-save').onclick = async () => {
+    try { await api('/api/settings', { method: 'PUT', body: { annualGoal: $('#goal').value } }); toast('Meta anual atualizada.'); vCategories(main); }
+    catch (e) { toast(e.message, true); }
+  };
+}
+
+// ---------- Painel geral (RH) ----------
+const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+async function vHrDashboard(main) {
+  main.innerHTML = `<div class="page-head"><div><h1>Painel geral</h1><p id="cyc"></p></div><span id="ysel"></span></div><div id="dash"></div>`;
+  const load = async () => {
+    const d = await api('/api/overview?year=' + S.year);
+    $('#ysel').innerHTML = yearSelect(d.years);
+    $('#year').onchange = (e) => { S.year = e.target.value; load(); };
+    $('#cyc').textContent = `Progresso da empresa no ${cycleText(d.year).replace(/^Ciclo/, 'ciclo')}`;
+    const emps = d.employees, n = emps.length || 1, goal = d.goal;
+    const met = emps.filter((e) => e.totals.metGoal);
+    const avg = emps.reduce((s, e) => s + e.totals.counted, 0) / n;
+    const total = emps.reduce((s, e) => s + e.totals.counted, 0);
+    const avgPct = Math.min(100, Math.round((avg / goal) * 100));
+
+    // distribuição por faixa de progresso na meta
+    const buckets = [['0 a 24%', 0, 25], ['25 a 49%', 25, 50], ['50 a 74%', 50, 75], ['75 a 99%', 75, 100], ['100% ou mais', 100, Infinity]]
+      .map(([label, lo, hi]) => ({ label, people: emps.filter((e) => { const p = (e.totals.counted / goal) * 100; return p >= lo && p < hi; }) }));
+    const maxB = Math.max(1, ...buckets.map((b) => b.people.length));
+    const seq = ['#c5d0f5', '#9fb0ee', '#6f88e3', '#4a67d6', '#2f49b0']; // sequencial: um tom, claro → escuro
+
+    // por categoria: média aprovada por funcionário e % abaixo do mínimo
+    const cats = d.categories.map((c, i) => {
+      const vals = emps.map((e) => e.categories[i]);
+      return { ...c, avg: vals.reduce((s, v) => s + v.approved, 0) / n, below: vals.filter((v) => v.status === 'below').length, atMax: vals.filter((v) => v.status === 'max').length };
+    });
+    const maxMonth = Math.max(1, ...d.monthly);
+    const curMonth = String(new Date().getFullYear()) === d.year ? new Date().getMonth() : 11;
+    const far = [...emps].sort((a, b) => a.totals.counted - b.totals.counted).filter((e) => !e.totals.metGoal).slice(0, 8);
+
+    $('#dash').innerHTML = `
+      <div class="grid tiles">
+        <div class="card tile"><div class="lbl">Meta anual cumprida</div><div class="val">${met.length}<small> de ${emps.length} funcionários</small></div>
+          <div class="meter"><span style="width:${(met.length / n) * 100}%;background:var(--good)"></span></div><div class="sub">${Math.round((met.length / n) * 100)}% da empresa</div></div>
+        <div class="card tile"><div class="lbl">Média por funcionário</div><div class="val">${fmtH(avg)}<small> / ${fmtH(goal)} MDUs</small></div>
+          <div class="meter"><span style="width:${avgPct}%"></span></div><div class="sub">${avgPct}% da meta individual</div></div>
+        <div class="card tile"><div class="lbl">MDUs válidos na empresa</div><div class="val">${fmtH(total)}</div>
+          <div class="sub">de ${fmtH(goal * emps.length)} possíveis para todos cumprirem a meta</div></div>
+        <div class="card tile"><div class="lbl">Aguardando aprovação</div><div class="val">${d.pendingCount}<small> envio(s)</small></div>
+          <div class="sub">${d.pendingCount ? '<a href="#/aprovacoes">Ir para aprovações →</a>' : 'Nenhum pendente'}</div></div>
+      </div>
+      <div class="split section">
+        <div class="card"><div class="chart-title"><h2>Funcionários por faixa de progresso</h2><span class="small muted">% da meta de ${fmtH(goal)} MDUs</span></div>
+          <div class="hbars">${buckets.map((b, i) => `<div class="hbar" data-tip="${esc(b.label)}: ${b.people.length} funcionário(s)${b.people.length ? '\n' + esc(b.people.slice(0, 12).map((p) => p.name).join(', ')) + (b.people.length > 12 ? '…' : '') : ''}">
+            <span>${b.label}</span><div class="track"><span style="width:${(b.people.length / maxB) * 100}%;background:${seq[i]}"></span></div><span class="v">${b.people.length}</span></div>`).join('')}</div>
+          <p class="small muted" style="margin:12px 0 0">Passe o mouse sobre as barras para ver os nomes.</p></div>
+        <div class="card"><div class="chart-title"><h2>Média por categoria</h2><span class="small muted">MDUs aprovados por funcionário · ▏= mínimo</span></div>
+          <div class="hbars">${cats.map((c) => { const scale = c.max_hours ?? Math.max(c.avg, c.min_hours || 0, 1) * 1.25; return `<div class="hbar" data-tip="${esc(c.name)}\nMédia: ${fmtH(c.avg)} MDUs${c.min_hours ? ` · mínimo ${fmtH(c.min_hours)}` : ''}${c.max_hours ? ` · máximo ${fmtH(c.max_hours)}` : ''}\nAbaixo do mínimo: ${c.below} · No máximo: ${c.atMax}">
+            <span class="tag"><span class="dot" style="background:${c.color}"></span>${esc(c.short)}</span>
+            <div class="track"><span style="width:${Math.min(100, (c.avg / scale) * 100)}%;background:${c.color}"></span>${c.min_hours ? `<span class="mark" style="left:${(c.min_hours / scale) * 100}%"></span>` : ''}</div>
+            <span class="v">${fmtH(c.avg)}</span></div>`; }).join('')}</div>
+          <div class="small muted" style="margin-top:14px">${cats.filter((c) => c.min_hours).map((c) => `<b>${c.below}</b> abaixo do mínimo em ${esc(c.short)}`).join(' · ')}</div></div>
+      </div>
+      <div class="card section"><div class="chart-title"><h2>MDUs aprovados por mês</h2><span class="small muted">pela data de conclusão · ${d.year}</span></div>
+        <div class="vbars">${d.monthly.map((v, i) => `<div class="col" data-tip="${MONTHS[i]}/${d.year}: ${fmtH(v)} MDUs aprovados">
+          ${v && (v === maxMonth || i === curMonth) ? `<span class="lbl-top" style="bottom:calc(${(v / maxMonth) * 100}% + 2px)">${fmtH(v)}</span>` : ''}<span class="b" style="height:${(v / maxMonth) * 100}%"></span></div>`).join('')}</div>
+        <div class="vbars-x">${MONTHS.map((m) => `<span>${m}</span>`).join('')}</div></div>
+      <div class="card section"><div class="chart-title"><h2>Mais distantes da meta</h2><a href="#/funcionarios" class="small">Ver todos →</a></div>
+        ${far.length ? `<div class="table-wrap"><table><thead><tr><th>Funcionário</th><th>Meta anual</th><th>Mínimos pendentes</th><th class="num">Em análise</th></tr></thead><tbody>
+        ${far.map((e) => `<tr class="clickable" data-go="${e.id}"><td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(e.name)}</span><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.area || '')}</div></div></div></td>
+          <td><b>${fmtH(e.totals.counted)}</b><span class="muted"> / ${fmtH(goal)}</span><div class="meter mini"><span style="width:${e.totals.goalPct}%"></span></div></td>
+          <td>${e.totals.minsMissing.length ? e.totals.minsMissing.map((m) => `<span class="pill warn">${esc(m)}</span>`).join(' ') : '<span class="muted">—</span>'}</td>
+          <td class="num">${e.totals.pending ? fmtH(e.totals.pending) : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Todos cumpriram a meta 🎉</div>'}</div>`;
+    $$('[data-go]', main).forEach((tr) => (tr.onclick = () => (location.hash = '#/funcionario/' + tr.dataset.go)));
+  };
+  await load();
+}
+
+// ---------- Importação de planilha (RH) ----------
+async function vImport(main) {
+  const { readSheet, mapColumns, toRecords, FIELD_LABELS, TEMPLATE_CSV } = await import('./sheet-reader.js');
+  main.innerHTML = `<div class="page-head"><div><h1>Importar planilha</h1><p>Carga em massa de treinamentos já realizados (ex.: o histórico de ${new Date().getFullYear()} exportado do Pipefy). Os itens importados entram como aprovados.</p></div>
+    <button class="btn" id="tpl">⇩ Baixar modelo</button></div>
+    <div class="split"><div class="card"><h2>1. Escolha o arquivo</h2><div id="drop"></div><div id="cols" style="margin-top:14px"></div></div>
+    <div class="card"><h2>Como funciona</h2><ul class="muted" style="padding-left:18px;line-height:1.7;margin:0">
+      <li>Formatos: <b>.xlsx</b> (primeira aba) ou <b>.csv</b>. A primeira linha deve ter os nomes das colunas.</li>
+      <li>Colunas reconhecidas: E-mail ou Nome do funcionário, Classificação, Nome do curso, Instituição, Quantidade de horas e Data de conclusão.</li>
+      <li>Classificações antigas são ajustadas sozinhas: <i>Comportamentais</i> → Técnicos e Comportamentais; <i>Processos da Marlabs</i> → Eventos e Processos.</li>
+      <li>Linhas já cadastradas (mesmo funcionário, nome e data) são ignoradas, então reimportar a mesma planilha não duplica nada.</li>
+      <li>Você confere tudo antes de confirmar.</li></ul></div></div>
+    <div id="preview" class="section"></div>`;
+  $('#tpl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([TEMPLATE_CSV], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'modelo-importacao-treinamentos.csv';
+    a.click();
+  };
+  let records = null, result = null, filter = 'all';
+  const STATUS_IMP = { ok: ['good', 'OK'], adjusted: ['info', 'Categoria ajustada'], duplicate: ['neutral', 'Já cadastrado'], error: ['bad', 'Erro'] };
+
+  const drawPreview = () => {
+    const rows = result.rows;
+    const cnt = (s) => rows.filter((r) => r.status === s).length;
+    const valid = cnt('ok') + cnt('adjusted');
+    const yr = String(new Date().getFullYear());
+    const otherYear = rows.filter((r) => (r.status === 'ok' || r.status === 'adjusted') && r.date && r.date.slice(0, 4) !== yr).length;
+    const shown = rows.filter((r) => filter === 'all' || r.status === filter);
+    $('#preview').innerHTML = `<div class="card"><h2>2. Confira antes de importar</h2>
+      <div class="stat-row">${[['all', 'Linhas lidas', rows.length], ['ok', 'Prontas', cnt('ok')], ['adjusted', 'Categoria ajustada', cnt('adjusted')], ['duplicate', 'Já cadastradas (ignoradas)', cnt('duplicate')], ['error', 'Com erro (ignoradas)', cnt('error')]]
+        .map(([k, l, v]) => `<button class="stat ${filter === k ? 'active' : ''}" data-f="${k}"><span class="small muted">${l}</span><b>${v}</b></button>`).join('')}</div>
+      ${otherYear ? `<div class="alert warn" style="margin-top:12px">${otherYear} linha(s) com data de conclusão fora de ${yr}: contam para o ciclo do respectivo ano.</div>` : ''}
+      <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th class="num">Linha</th><th>Situação</th><th>Funcionário</th><th>Classificação</th><th>Treinamento</th><th class="num">Horas</th><th>Conclusão</th></tr></thead><tbody>
+      ${shown.slice(0, 500).map((r) => `<tr><td class="num muted">${r.line}</td><td><span class="pill ${STATUS_IMP[r.status][0]}">${STATUS_IMP[r.status][1]}</span>${r.message ? `<div class="small ${r.status === 'error' ? 'reason' : 'muted'}" style="margin-top:3px;max-width:320px">${esc(r.message)}</div>` : ''}</td>
+        <td>${esc(r.userName || '—')}</td><td>${r.categoryName ? `<span class="tag"><span class="dot" style="background:${r.categoryColor}"></span>${esc(r.categoryName)}</span>` : '—'}</td>
+        <td>${esc(r.course || '—')}${r.institution ? `<div class="small muted">${esc(r.institution)}</div>` : ''}</td><td class="num">${r.hours != null ? fmtH(r.hours) : '—'}</td><td class="nowrap">${fmtD(r.date)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nenhuma linha nesta situação.</td></tr>'}
+      </tbody></table></div>
+      ${shown.length > 500 ? `<div class="table-foot"><span>Mostrando 500 de ${shown.length} linhas</span></div>` : ''}
+      <div class="row" style="margin-top:16px"><button class="btn primary" id="do-import" ${valid ? '' : 'disabled'}>Importar ${valid} treinamento(s)</button>
+        <span class="muted small">Linhas com erro ou já cadastradas não são importadas. Corrija a planilha e importe de novo, se precisar.</span></div></div>`;
+    $$('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; drawPreview(); }));
+    $('#do-import').onclick = async () => {
+      if (!confirm(`Importar ${valid} treinamento(s) como aprovados?`)) return;
+      const btn = $('#do-import'); btn.disabled = true; btn.textContent = 'Importando…';
+      try {
+        const r = await api('/api/import', { method: 'POST', body: { rows: records, commit: true } });
+        toast(`${r.created} treinamento(s) importado(s).`);
+        $('#preview').innerHTML = `<div class="card"><div class="alert info"><b>${r.created} treinamento(s) importado(s) com sucesso.</b> Eles já aparecem no progresso dos funcionários e no painel.</div>
+          <div class="row" style="margin-top:14px"><a class="btn primary" href="#/painel">Ver painel geral</a><a class="btn" href="#/treinamentos">Ver todos os treinamentos</a></div></div>`;
+        records = null;
+        fi.reset(); $('#cols').innerHTML = '';
+      } catch (e) { toast(e.message, true); btn.disabled = false; }
+    };
+  };
+
+  const handle = async (file) => {
+    $('#preview').innerHTML = '<div class="card loading">Lendo planilha…</div>';
+    try {
+      const rows = await readSheet(file);
+      const cols = mapColumns(rows);
+      if (!cols) throw new Error('Não encontrei a linha de cabeçalho. A planilha precisa ter colunas como "E-mail", "Classificação", "Nome do curso" e "Quantidade de horas".');
+      const missing = ['category', 'course', 'hours'].filter((f) => cols.map[f] == null);
+      if (cols.map.email == null && cols.map.employee == null) missing.unshift('email');
+      $('#cols').innerHTML = `<div class="label" style="margin-bottom:6px">Colunas reconhecidas</div><div class="chips">${Object.entries(FIELD_LABELS).map(([k, l]) => cols.map[k] != null ? `<span class="chip">✓ ${l}: <b>${esc(rows[cols.headerRow][cols.map[k]])}</b></span>` : `<span class="chip ${['category', 'course', 'hours'].includes(k) ? 'miss' : ''}">— ${l}</span>`).join('')}</div>`;
+      if (missing.length) throw new Error('Coluna obrigatória não encontrada: ' + missing.map((m) => FIELD_LABELS[m]).join(', ') + '.');
+      records = toRecords(rows, cols).filter((r) => Object.entries(r).some(([k, v]) => k !== 'line' && String(v).trim()));
+      if (!records.length) throw new Error('A planilha não tem linhas de dados.');
+      result = await api('/api/import', { method: 'POST', body: { rows: records, commit: false } });
+      filter = 'all';
+      drawPreview();
+    } catch (e) { $('#preview').innerHTML = `<div class="card"><div class="alert bad">${esc(e.message)}</div></div>`; }
+  };
+
+  // área de envio (reaproveita o componente de arquivo, aceitando planilhas)
+  const fi = (() => {
+    const el = $('#drop');
+    const render = () => {
+      el.innerHTML = `<div class="drop" tabindex="0" role="button"><b>Clique para escolher</b> ou arraste a planilha aqui<div class="small" style="margin-top:4px">.xlsx ou .csv</div></div>
+        <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`;
+      const drop = $('.drop', el), inp = $('input', el);
+      drop.onclick = () => inp.click();
+      drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
+      inp.onchange = () => inp.files[0] && pick(inp.files[0]);
+      drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+      drop.ondragleave = () => drop.classList.remove('over');
+      drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); };
+    };
+    const pick = (f) => {
+      el.innerHTML = `<div class="file-chip"><span>📊</span><div style="flex:1;min-width:0"><b style="word-break:break-all">${esc(f.name)}</b><div class="small muted">${(f.size / 1024).toFixed(0)} KB</div></div><button type="button" class="btn sm" data-rm>Trocar arquivo</button></div>`;
+      $('[data-rm]', el).onclick = () => { render(); $('#cols').innerHTML = ''; $('#preview').innerHTML = ''; };
+      handle(f);
+    };
+    render();
+    return { reset: render };
+  })();
 }
 
 boot();
