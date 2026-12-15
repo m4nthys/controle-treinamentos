@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "reset": "node server.js --reset-only"
+    "reset": "node server.js --reset-only",
+    "reset:vazio": "node server.js --reset-only --empty",
+    "reset:admin": "node server.js --reset-admin"
   },
   "engines": {
     "node": ">=22.13"

@@ -112,7 +112,7 @@ async function readXlsx(buf) {
 
 // ---------- Cabeçalhos ----------
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-const FIELDS = [
+const TRAINING_FIELDS = [
   ['email', (h) => h.includes('mail')],
   ['category', (h) => h.includes('classific') || h.includes('categoria')],
   ['course', (h) => h.includes('curso') || h.includes('certifica') || h.includes('treinamento') || h.includes('evento')],
@@ -121,19 +121,28 @@ const FIELDS = [
   ['date', (h) => h.includes('data') || h.includes('conclus')],
   ['employee', (h) => h.includes('nome') || h.includes('funcion') || h.includes('colaborador')],
 ];
+// Planilha de funcionários: Nome, E-mail, Cargo, Gestor e Time. A ordem importa:
+// "Nome do gestor" e "Nome do time" são testados antes de "Nome".
+export const PEOPLE_FIELDS = [
+  ['email', (h) => h.includes('mail') && !/gestor|lider/.test(h)],
+  ['manager', (h) => /gestor|lider|superior/.test(h)],
+  ['team', (h) => /\btime\b|equipe|\barea\b|departamento|squad/.test(h)],
+  ['job_title', (h) => /cargo|funcao/.test(h)],
+  ['name', (h) => /nome|funcionario|colaborador/.test(h)],
+];
 export const FIELD_LABELS = { email: 'E-mail', employee: 'Nome do funcionário', category: 'Classificação', course: 'Nome do curso', institution: 'Instituição', hours: 'Horas', date: 'Data de conclusão' };
 
 // Encontra a linha de cabeçalho (nas 10 primeiras) e mapeia colunas -> campos.
-export function mapColumns(rows) {
+export function mapColumns(rows, fields = TRAINING_FIELDS, minColumns = 3) {
   for (let i = 0; i < Math.min(10, rows.length); i++) {
     const map = {};
     rows[i].forEach((h, col) => {
       const n = norm(h);
       if (!n) return;
-      const f = FIELDS.find(([key, test]) => map[key] == null && test(n));
+      const f = fields.find(([key, test]) => map[key] == null && test(n));
       if (f) map[f[0]] = col;
     });
-    if (Object.keys(map).length >= 3) return { headerRow: i, map };
+    if (Object.keys(map).length >= minColumns) return { headerRow: i, map };
   }
   return null;
 }

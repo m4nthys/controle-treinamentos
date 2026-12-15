@@ -2,8 +2,10 @@
 // (ex.: GitHub Pages). Mesmas rotas e regras do server.js; dados salvos no
 // localStorage de quem está acessando.
 import { buildSeed, summarizeProgress, certificatePdf, resolveImportRows, dupKey, CATEGORIES, CATEGORY_MERGES, DEFAULT_ANNUAL_GOAL } from './shared.js';
+import { isManager, countsForCompany, passwordProblem, provisionalPassword, checkPerson, roleProblem, deactivateProblem, resetPasswordProblem, resolvePeopleImport, importCommitProblem, DEMO_PASSWORD } from './people.js';
 
 const KEY = 'treinamentos-demo-v1';
+const SESSION_KEY = 'treinamentos-demo-session';
 const FILE_KEY = (id) => `treinamentos-demo-file-${id}`;
 const memFiles = new Map(); // fallback se o localStorage estiver cheio/bloqueado
 const blobUrls = new Map();
@@ -22,8 +24,14 @@ function load() {
   migrate();
   return db;
 }
-// Dados salvos antes da união de categorias (mesma regra do db.js)
+// Mesmas migrações do db.js: usuários sem login e categorias que foram unidas
 function migrate() {
+  if (db.users.some((u) => u.active === undefined)) {
+    const seed = buildSeed(), withData = new Set(db.trainings.map((t) => t.user_id));
+    db.users = seed.users;
+    let id = nextId();
+    for (const t of seed.trainings) if (!withData.has(t.user_id)) db.trainings.push({ ...t, id: id++ });
+  }
   for (const t of db.trainings) t.category_id = CATEGORY_MERGES[t.category_id] ?? t.category_id;
   db.categories = db.categories.filter((c) => !CATEGORY_MERGES[c.id]);
   for (const c of db.categories) { const n = CATEGORIES.find((x) => x.id === c.id); if (n) Object.assign(c, { name: n.name, short: n.short, color: n.color, sort: n.sort }); }
@@ -36,21 +44,32 @@ export function resetDemo() {
   const d = load();
   d.trainings.forEach((t) => ls.del(FILE_KEY(t.id)));
   ls.del(KEY);
+  ls.del(SESSION_KEY);
   db = null;
   memFiles.clear();
   blobUrls.forEach((u) => URL.revokeObjectURL(u));
   blobUrls.clear();
 }
 
-class ApiError extends Error {}
-const fail = (msg) => { throw new ApiError(msg); };
+class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
+const fail = (msg, status = 400) => { throw new ApiError(msg, status); };
+const check = (problem) => { if (problem) fail(problem); };
 const now = () => new Date().toISOString().slice(0, 19);
 const thisYear = () => String(new Date().getFullYear());
 const yearOf = (t) => (t.completion_date || t.created_at).slice(0, 4);
 const userById = (id) => db.users.find((u) => u.id === Number(id));
 const catById = (id) => db.categories.find((c) => c.id === Number(id));
 const sortedCats = () => [...db.categories].sort((a, b) => a.sort - b.sort);
-const requireHr = (me) => { if (me.role !== 'hr') fail('Acesso restrito ao RH'); };
+const requireHr = (me) => { if (!isManager(me)) fail('Acesso restrito aos gestores do RH', 403); };
+const byName = (a, b) => a.name.localeCompare(b.name);
+
+// Senhas da demonstração: ficam só neste navegador, nunca em texto puro. Quem não tem
+// hash próprio usa a senha de demonstração.
+async function hashPw(u, pw) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${u.id}|${pw}`));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+const checkPw = async (u, pw) => (u.pw ? (await hashPw(u, pw)) === u.pw : pw === DEMO_PASSWORD);
 
 function parseHours(v) {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.'));
@@ -84,7 +103,7 @@ function view(t) {
     hours: t.hours, completion_date: t.completion_date, status: t.status, rejection_reason: t.rejection_reason, source: t.source,
     batch_id: t.batch_id, cert_name: t.cert_name, cert_type: t.cert_type, has_cert: t.seedCert || t.hasFile ? 1 : 0,
     created_at: t.created_at, reviewed_at: t.reviewed_at,
-    user_name: u.name, user_email: u.email, user_area: u.area,
+    user_name: u.name, user_email: u.email, user_active: u.active,
     category_name: c.name, category_short: c.short, category_color: c.color,
     reviewer_name: userById(t.reviewed_by)?.name ?? null, creator_name: userById(t.created_by)?.name ?? null,
   };
@@ -92,14 +111,17 @@ function view(t) {
 
 function listTrainings(me, q) {
   let rows = db.trainings;
-  if (me.role !== 'hr') rows = rows.filter((t) => t.user_id === me.id);
-  else if (q.get('userId')) rows = rows.filter((t) => t.user_id === Number(q.get('userId')));
+  const everyone = q.get('scope') === 'all';
+  const uid = Number(q.get('userId')) || null;
+  if (everyone || (uid && uid !== me.id)) requireHr(me);
+  if (uid || !everyone) rows = rows.filter((t) => t.user_id === (uid || me.id));
+  if (q.get('activeOnly')) rows = rows.filter((t) => userById(t.user_id).active);
   if (q.get('categoryId')) rows = rows.filter((t) => t.category_id === Number(q.get('categoryId')));
   if (q.get('status')) rows = rows.filter((t) => t.status === q.get('status'));
   if (q.get('year')) rows = rows.filter((t) => yearOf(t) === q.get('year'));
   const like = (s, needle) => String(s || '').toLowerCase().includes(needle.toLowerCase());
   if (q.get('q')) rows = rows.filter((t) => like(t.name, q.get('q')));
-  if (q.get('employee') && me.role === 'hr') rows = rows.filter((t) => { const u = userById(t.user_id); return like(u.name, q.get('employee')) || like(u.email, q.get('employee')); });
+  if (q.get('employee')) rows = rows.filter((t) => { const u = userById(t.user_id); return like(u.name, q.get('employee')) || like(u.email, q.get('employee')); });
   const key = (t) => t.completion_date || t.created_at;
   rows = q.get('status') === 'pending'
     ? [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at))
@@ -123,16 +145,117 @@ function yearsFor(uid) {
 }
 const nextId = () => db.trainings.reduce((m, t) => Math.max(m, t.id), 0) + 1;
 
+// auth: false = aberta; true = exige sessão; 'first' = aceita sessão com senha provisória
 const routes = [];
 const route = (method, pattern, auth, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), auth, fn });
 
-route('GET', '/api/users', false, () => [...db.users].sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'hr' ? -1 : 1)));
-route('GET', '/api/categories', false, () => sortedCats());
-route('GET', '/api/me', true, ({ me }) => ({
-  ...me,
-  pendingCount: db.trainings.filter((t) => t.status === 'pending' && (me.role === 'hr' || t.user_id === me.id)).length,
-}));
-route('GET', '/api/employees', true, ({ me }) => { requireHr(me); return db.users.filter((u) => u.role === 'employee').sort((a, b) => a.name.localeCompare(b.name)); });
+const companyPending = () => db.trainings.filter((t) => t.status === 'pending' && userById(t.user_id).active).length;
+const meView = (me) => ({
+  id: me.id, name: me.name, email: me.email, team: me.team, role: me.role, must_change: me.must_change,
+  myPending: db.trainings.filter((t) => t.status === 'pending' && t.user_id === me.id).length,
+  approvals: isManager(me) ? companyPending() : 0,
+});
+
+// ---- login ----
+route('GET', '/api/auth/info', false, () => ({ demo: true }));
+route('POST', '/api/auth/login', false, async ({ body }) => {
+  const u = db.users.find((x) => x.email === String(body.email || '').trim().toLowerCase());
+  if (!u || !(await checkPw(u, String(body.password || '')))) fail('E-mail ou senha incorretos.', 401);
+  if (!u.active) fail('Usuário desativado. Em caso de dúvida, procure o RH.', 403);
+  u.last_login_at = now();
+  ls.set(SESSION_KEY, String(u.id));
+  save();
+  return meView(u);
+});
+route('POST', '/api/auth/logout', false, () => { ls.del(SESSION_KEY); return { ok: true }; });
+route('POST', '/api/auth/password', 'first', async ({ me, body }) => {
+  if (!(await checkPw(me, String(body.current || '')))) fail('Senha atual incorreta.');
+  check(passwordProblem(body.next));
+  if (body.next === body.current) fail('A nova senha precisa ser diferente da atual.');
+  me.pw = await hashPw(me, body.next);
+  me.must_change = 0;
+  save();
+  return meView(me);
+});
+route('GET', '/api/me', 'first', ({ me }) => meView(me));
+
+// ---- gestão de funcionários ----
+const personView = ({ pw, ...u }) => u;
+const target = (id) => { const u = userById(id); if (!u || u.role === 'admin') fail('Funcionário não encontrado', 404); return u; };
+const deactivate = (u) => Object.assign(u, { active: 0, deactivated_at: now(), role: 'employee' });
+async function setProvisional(u) {
+  const password = provisionalPassword();
+  u.pw = await hashPw(u, password);
+  u.must_change = 1;
+  return { name: u.name, email: u.email, password };
+}
+async function addPerson(v, role = 'employee') {
+  const u = { id: db.users.reduce((m, x) => Math.max(m, x.id), 0) + 1, name: v.name, email: v.email, job_title: v.job_title ?? null, manager: v.manager ?? null, team: v.team ?? null, role, active: 1, deactivated_at: null, last_login_at: null };
+  db.users.push(u);
+  return { id: u.id, ...(await setProvisional(u)) };
+}
+
+route('GET', '/api/users', true, ({ me }) => { requireHr(me); return db.users.filter((u) => u.role !== 'admin').sort(byName).map(personView); });
+route('POST', '/api/users', true, async ({ me, body }) => {
+  requireHr(me);
+  const { error, value } = checkPerson(body, db.users);
+  const role = body.role || 'employee';
+  check(error || roleProblem(me, null, role, db.users));
+  const r = await addPerson(value, role);
+  save();
+  return r;
+});
+route('PUT', '/api/users/:id', true, ({ me, params, body }) => {
+  requireHr(me);
+  const u = target(params.id);
+  const { error, value } = checkPerson(body, db.users, u.id);
+  const role = body.role || u.role;
+  check(error || roleProblem(me, u, role, db.users));
+  Object.assign(u, value, { role });
+  save();
+  return personView(u);
+});
+route('PUT', '/api/users/:id/active', true, ({ me, params, body }) => {
+  requireHr(me);
+  const u = target(params.id);
+  if (body.active) Object.assign(u, { active: 1, deactivated_at: null });
+  else { check(deactivateProblem(me, u)); deactivate(u); }
+  save();
+  return personView(u);
+});
+route('POST', '/api/users/passwords', true, async ({ me, body }) => {
+  requireHr(me);
+  const people = [...new Set(body.ids || [])].map(target);
+  if (!people.length) fail('Nenhum funcionário selecionado.');
+  people.forEach((u) => check(resetPasswordProblem(me, u)));
+  const passwords = [];
+  for (const u of people) passwords.push(await setProvisional(u));
+  save();
+  return { passwords };
+});
+route('POST', '/api/users/import', true, async ({ me, body }) => {
+  requireHr(me);
+  if (!Array.isArray(body.rows) || !body.rows.length) fail('A planilha não tem linhas.');
+  if (body.rows.length > 20000) fail('Planilha muito grande (máx. 20.000 linhas).');
+  const result = resolvePeopleImport(body.rows, { users: db.users, me });
+  if (!body.commit) return result;
+  check(importCommitProblem(result, body.expectDeactivate));
+  for (const r of result.rows) {
+    if (r.status !== 'updated' && r.status !== 'reactivated') continue;
+    const u = userById(r.userId);
+    for (const c of r.changes) u[c.field] = c.to || null;
+    if (r.status === 'reactivated') Object.assign(u, { active: 1, deactivated_at: null });
+  }
+  result.deactivate.forEach((d) => deactivate(userById(d.id)));
+  const passwords = [];
+  for (const r of result.rows) if (r.status === 'new') passwords.push(await addPerson(r));
+  save();
+  return { ...result, passwords };
+});
+
+// ---- treinamentos ----
+route('GET', '/api/categories', true, () => sortedCats());
+route('GET', '/api/employees', true, ({ me }) => { requireHr(me); return db.users.filter(countsForCompany).sort(byName).map(personView); });
 route('PUT', '/api/categories/:id', true, ({ me, params, body }) => {
   requireHr(me);
   const num = (v) => (v === '' || v == null ? null : parseFloat(String(v).replace(',', '.')));
@@ -144,7 +267,7 @@ route('PUT', '/api/categories/:id', true, ({ me, params, body }) => {
   save();
   return c;
 });
-route('GET', '/api/settings', false, () => ({ annualGoal: goal() }));
+route('GET', '/api/settings', true, () => ({ annualGoal: goal() }));
 route('PUT', '/api/settings', true, ({ me, body }) => {
   requireHr(me);
   const g = parseFloat(String(body.annualGoal ?? '').replace(',', '.'));
@@ -179,6 +302,7 @@ route('POST', '/api/import', true, ({ me, body }) => {
 });
 route('GET', '/api/trainings', true, ({ me, q }) => listTrainings(me, q));
 route('POST', '/api/trainings', true, ({ me, body }) => {
+  if (me.role === 'admin') fail('O admin geral é uma conta técnica e não tem meta de treinamentos.', 403);
   const v = validateTraining(body, { needInstitution: true });
   if (!body.file?.data) fail('Anexe o certificado (campo obrigatório).');
   checkFile(body.file);
@@ -195,7 +319,7 @@ route('POST', '/api/trainings', true, ({ me, body }) => {
 route('POST', '/api/trainings/batch', true, ({ me, body }) => {
   requireHr(me);
   const v = validateTraining(body, { needInstitution: false });
-  const ids = [...new Set((body.userIds || []).map(Number))].filter((id) => userById(id)?.role === 'employee');
+  const ids = [...new Set((body.userIds || []).map(Number))].filter((id) => userById(id) && countsForCompany(userById(id)));
   if (!ids.length) fail('Selecione ao menos um funcionário.');
   const f = body.file?.data ? body.file : null;
   if (f) checkFile(f);
@@ -235,7 +359,7 @@ route('POST', '/api/trainings/reject', true, ({ me, body }) => {
 route('DELETE', '/api/trainings/:id', true, ({ me, params }) => {
   const t = db.trainings.find((x) => x.id === Number(params.id));
   if (!t) fail('Não encontrado');
-  if (me.role !== 'hr' && !(t.user_id === me.id && t.status === 'pending')) fail('Você só pode cancelar envios pendentes.');
+  if (!isManager(me) && !(t.user_id === me.id && t.status === 'pending')) fail('Você só pode cancelar envios pendentes.');
   db.trainings = db.trainings.filter((x) => x !== t);
   ls.del(FILE_KEY(t.id)); memFiles.delete(t.id);
   if (blobUrls.has(t.id)) { URL.revokeObjectURL(blobUrls.get(t.id)); blobUrls.delete(t.id); }
@@ -243,26 +367,27 @@ route('DELETE', '/api/trainings/:id', true, ({ me, params }) => {
   return { ok: true };
 });
 route('GET', '/api/progress', true, ({ me, q }) => {
-  const uid = me.role === 'hr' && q.get('userId') ? Number(q.get('userId')) : me.id;
+  const uid = Number(q.get('userId')) || me.id;
+  if (uid !== me.id) requireHr(me);
   const u = userById(uid);
   if (!u) fail('Funcionário não encontrado');
   const year = q.get('year') || thisYear();
-  return { user: { id: u.id, name: u.name, email: u.email, area: u.area, role: u.role }, year, years: yearsFor(uid), ...progressFor(uid, year) };
+  return { user: personView(u), year, years: yearsFor(uid), ...progressFor(uid, year) };
 });
 route('GET', '/api/overview', true, ({ me, q }) => {
   requireHr(me);
   const year = q.get('year') || thisYear();
-  const emps = db.users.filter((u) => u.role === 'employee').sort((a, b) => a.name.localeCompare(b.name));
+  const emps = db.users.filter(countsForCompany).sort(byName).map(personView);
   const monthly = Array(12).fill(0);
-  for (const t of db.trainings) if (t.status === 'approved' && yearOf(t) === String(year)) monthly[Number((t.completion_date || t.created_at).slice(5, 7)) - 1] += t.hours;
+  for (const t of db.trainings) if (t.status === 'approved' && yearOf(t) === String(year) && userById(t.user_id).active) monthly[Number((t.completion_date || t.created_at).slice(5, 7)) - 1] += t.hours;
   return {
     year, years: yearsFor(null), goal: goal(), monthly,
-    pendingCount: db.trainings.filter((t) => t.status === 'pending').length,
+    pendingCount: companyPending(),
     categories: sortedCats(), employees: emps.map((e) => ({ ...e, ...progressFor(e.id, year) })),
   };
 });
 
-export async function mockApi(url, { method = 'GET', body } = {}, uid) {
+export async function mockApi(url, { method = 'GET', body } = {}) {
   load();
   const u = new URL(url, location.href);
   for (const r of routes) {
@@ -270,9 +395,13 @@ export async function mockApi(url, { method = 'GET', body } = {}, uid) {
     const m = u.pathname.match(r.re);
     if (!m) continue;
     let me = null;
-    if (r.auth) { me = userById(uid); if (!me) fail('Usuário não identificado'); }
+    if (r.auth) {
+      me = userById(ls.get(SESSION_KEY));
+      if (!me?.active) fail('Sua sessão terminou. Entre novamente.', 401);
+      if (me.must_change && r.auth !== 'first') fail('Troque a senha provisória para continuar.', 403);
+    }
     // cópia profunda: a interface nunca altera o "banco" por referência
-    return JSON.parse(JSON.stringify(r.fn({ me, params: m.groups || {}, q: u.searchParams, body: body || {} })));
+    return JSON.parse(JSON.stringify(await r.fn({ me, params: m.groups || {}, q: u.searchParams, body: body || {} })));
   }
   fail('Rota não encontrada');
 }

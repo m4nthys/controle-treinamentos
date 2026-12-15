@@ -1,5 +1,7 @@
 // Controle de Treinamentos — front-end (vanilla JS, sem build)
 import { mockApi, mockFileUrl, resetDemo } from './mock-api.js';
+import { icon } from './icons.js';
+import { ROLES, MAX_MANAGERS, isManager, passwordProblem, resetPasswordProblem, toCsv, PERSON_FIELDS, DEMO_ACCOUNTS, DEMO_PASSWORD } from './people.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -9,33 +11,41 @@ const fmtD = (d) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '—');
 const fmtDT = (d) => (d ? `${fmtD(d)} ${d.slice(11, 16)}` : '—');
 const initials = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 const debounce = (fn, ms = 250) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* ignore */ } },
-};
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name;
+  a.click();
+}
 
-const S = { me: null, cats: [], year: String(new Date().getFullYear()), prefill: null, demo: false };
+// demo: API simulada no navegador · sample: base com as contas de exemplo (demo ou servidor)
+const S = { me: null, cats: [], year: String(new Date().getFullYear()), prefill: null, demo: false, sample: false };
 
 // Sem servidor (ex.: GitHub Pages) → usa a API simulada no navegador.
 async function detectMode() {
   try {
-    const r = await fetch('/api/users', { headers: { Accept: 'application/json' } });
+    const r = await fetch('/api/auth/info', { headers: { Accept: 'application/json' } });
     S.demo = !(r.ok && (r.headers.get('content-type') || '').includes('application/json'));
-  } catch { S.demo = true; }
+    S.sample = S.demo || (await r.json()).demo;
+  } catch { S.demo = S.sample = true; }
 }
 
-async function api(url, { method = 'GET', body } = {}) {
-  if (S.demo) return mockApi(url, { method, body }, S.me?.id);
-  const r = await fetch(url, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'X-User-Id': S.me?.id ?? '' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+async function request(url, { method, body }) {
+  if (S.demo) return mockApi(url, { method, body });
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `Erro ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(data.error || `Erro ${r.status}`), { status: r.status });
   return data;
 }
-const fileUrl = (id) => (S.demo ? mockFileUrl(id) : `/api/files/${id}?uid=${S.me.id}`);
+async function api(url, { method = 'GET', body } = {}) {
+  try { return await request(url, { method, body }); }
+  catch (e) {
+    // sessão expirada ou usuário desativado enquanto usava: volta para a entrada
+    if (e.status === 401 && S.me) { S.me = null; route(); }
+    throw e;
+  }
+}
+const fileUrl = (id) => (S.demo ? mockFileUrl(id) : `/api/files/${id}`);
 
 function toast(msg, err = false) {
   const el = document.createElement('div');
@@ -45,15 +55,16 @@ function toast(msg, err = false) {
   setTimeout(() => el.remove(), err ? 5000 : 3200);
 }
 
-function modal({ title, body, footer = '', wide = false }) {
+// sticky: só fecha pelos botões (para conteúdo que não pode ser perdido num clique fora)
+function modal({ title, body, footer = '', wide = false, sticky = false }) {
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
   bg.innerHTML = `<div class="modal" style="${wide ? 'max-width:720px' : ''}" role="dialog" aria-modal="true">
     <div class="modal-h"><h2>${esc(title)}</h2><button class="x" data-close aria-label="Fechar">×</button></div>
     <div class="modal-b">${body}</div>${footer ? `<div class="modal-f">${footer}</div>` : ''}</div>`;
   const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) close(); });
+  const onKey = (e) => { if (e.key === 'Escape' && !sticky) close(); };
+  bg.addEventListener('click', (e) => { if ((e.target === bg && !sticky) || e.target.closest('[data-close]')) close(); });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(bg);
   return { el: bg, close };
@@ -65,7 +76,6 @@ const gem = (color) => `<svg class="gem" viewBox="0 0 32 32" aria-hidden="true">
   <polygon points="16,2 28,9 16,14 4,9" fill="#fff" opacity=".35"/>
   <polygon points="16,14 28,9 28,23 16,30" fill="#000" opacity=".12"/>
   <polygon points="10,11 16,8 22,11 16,14" fill="#fff" opacity=".45"/></svg>`;
-const ICONS = { dashboard: '◧', painel: '◧', treinamentos: '☰', enviar: '⇪', aprovacoes: '✓', lancar: '＋', importar: '⇧', funcionarios: '👥', categorias: '⚙' };
 const sourceLabel = (t) => (t.source !== 'hr' ? '' : String(t.batch_id || '').startsWith('import-') ? 'Importado por planilha' : 'Lançado pelo RH');
 
 // ---------- regras / textos ----------
@@ -93,12 +103,8 @@ const catOptions = (sel = '') => `<option value="">Todas as categorias</option>`
 // ---------- app ----------
 async function boot() {
   await detectMode();
-  const uid = store.get('uid');
-  if (uid) {
-    S.me = { id: uid };
-    try { S.me = await api('/api/me'); } catch { S.me = null; store.set('uid', null); }
-  }
-  if (S.me) await loadRef();
+  try { S.me = await api('/api/me'); } catch { S.me = null; }
+  if (S.me && !S.me.must_change) await loadRef();
   window.addEventListener('hashchange', route);
   route();
 }
@@ -121,56 +127,109 @@ document.addEventListener('mousemove', (e) => {
   tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 10 : e.clientY + 14) + 'px';
 });
 
-async function renderLogin() {
-  const users = await api('/api/users');
-  const hr = users.filter((u) => u.role === 'hr');
-  const emps = users.filter((u) => u.role === 'employee');
+// ---------- entrada ----------
+const home = () => (isManager(S.me) ? '#/painel' : '#/dashboard');
+async function enter(me) {
+  S.me = me;
+  if (me.must_change) return route(); // troca a senha provisória antes de qualquer coisa
+  await loadRef();
+  if (location.hash === home()) route(); else location.hash = home();
+}
+
+function renderLogin() {
   $('#app').innerHTML = `<div class="login"><div class="card">
-    <span class="proto">PROTÓTIPO</span>
     <h1>Controle de Treinamentos</h1>
-    <p class="muted">Escolha um perfil para entrar. Na versão final, o acesso será pelo login corporativo.</p>
-    <div class="label" style="margin-top:20px">Recursos Humanos</div>
-    <div class="opts">${hr.map((u) => `<button class="opt" data-uid="${u.id}"><span class="avatar">${initials(u.name)}</span><span><b>${esc(u.name)}</b><br><span class="muted small">${esc(u.email)} · RH</span></span></button>`).join('')}</div>
-    <div class="label" style="margin-top:20px">Funcionário</div>
-    <div class="row" style="margin-top:8px">
-      <select id="emp-sel" style="flex:1">${emps.map((u) => `<option value="${u.id}">${esc(u.name)} — ${esc(u.area || '')}</option>`).join('')}</select>
-      <button class="btn primary" id="emp-go">Entrar</button>
-    </div>
-    ${S.demo ? `<div class="alert info" style="margin-top:22px"><b>Modo demonstração.</b> Os dados são fictícios e ficam salvos apenas neste navegador — fique à vontade para testar.
-      <div style="margin-top:8px"><button class="btn sm" id="demo-reset">Restaurar dados de exemplo</button></div></div>` : ''}
+    <p class="muted" style="margin:0 0 20px">Entre com o seu e-mail corporativo.</p>
+    <form id="login" novalidate>
+      <div class="field"><label for="l-email">E-mail</label><input type="email" id="l-email" autocomplete="username" autofocus></div>
+      <div class="field"><label for="l-pw">Senha</label><input type="password" id="l-pw" autocomplete="current-password"></div>
+      <div id="l-err"></div>
+      <button class="btn primary block" id="l-go" type="submit">Entrar</button>
+    </form>
+    <p class="muted small" style="margin:14px 0 0">Primeiro acesso ou esqueceu a senha? Peça uma senha provisória a um gestor do RH.</p>
+    ${S.sample ? `<div class="login-demo"><div class="label">Contas de exemplo</div>
+      <div class="opts">${DEMO_ACCOUNTS.map((u) => `<button class="opt" type="button" data-email="${u.email}"><span class="avatar">${initials(u.name)}</span><span><b>${esc(u.name)}</b><br><span class="muted small">${esc(u.hint)}</span></span></button>`).join('')}</div>
+      <p class="muted small" style="margin:10px 0 0">Clique para entrar, ou use a senha <b>${DEMO_PASSWORD}</b> com o e-mail de qualquer funcionário do exemplo.${S.demo ? ' Os dados são fictícios e ficam só neste navegador.' : ''}</p>
+      ${S.demo ? '<button class="btn sm" type="button" id="demo-reset" style="margin-top:10px">Restaurar dados de exemplo</button>' : ''}</div>` : ''}
   </div></div>`;
   $('#demo-reset')?.addEventListener('click', () => {
     if (!confirm('Apagar tudo o que foi feito neste navegador e voltar aos dados de exemplo?')) return;
     resetDemo();
     toast('Dados de exemplo restaurados.');
   });
-  const enter = async (id) => {
-    store.set('uid', id);
-    S.me = { id };
-    S.me = await api('/api/me');
-    await loadRef();
-    location.hash = S.me.role === 'hr' ? '#/painel' : '#/dashboard';
-    route();
+  const login = async (email, password) => {
+    const btn = $('#l-go'); btn.disabled = true;
+    $('#l-err').innerHTML = '';
+    try { await enter(await api('/api/auth/login', { method: 'POST', body: { email, password } })); }
+    catch (e) { $('#l-err').innerHTML = `<div class="alert bad" role="alert" style="margin-bottom:14px">${esc(e.message)}</div>`; btn.disabled = false; $('#l-pw').select(); }
   };
-  $$('.opt').forEach((b) => b.addEventListener('click', () => enter(b.dataset.uid)));
-  $('#emp-go').addEventListener('click', () => enter($('#emp-sel').value));
+  $('#login').addEventListener('submit', (e) => { e.preventDefault(); login($('#l-email').value, $('#l-pw').value); });
+  $$('.opt').forEach((b) => b.addEventListener('click', () => { $('#l-email').value = b.dataset.email; $('#l-pw').value = DEMO_PASSWORD; login(b.dataset.email, DEMO_PASSWORD); }));
 }
 
-function navItems() {
-  if (S.me.role === 'hr') return [
-    ['painel', 'Painel geral'],
-    ['aprovacoes', 'Aprovações', S.me.pendingCount],
-    ['lancar', 'Lançar treinamento'],
-    ['importar', 'Importar planilha'],
-    ['treinamentos', 'Todos os treinamentos'],
-    ['funcionarios', 'Funcionários'],
-    ['categorias', 'Categorias e regras'],
-  ];
-  return [
-    ['dashboard', 'Meu progresso'],
-    ['treinamentos', 'Meus treinamentos', S.me.pendingCount],
-    ['enviar', 'Enviar certificado'],
-  ];
+const passwordFields = (first) => `
+  <div class="field"><label for="p-cur">${first ? 'Senha provisória' : 'Senha atual'}</label><input type="password" id="p-cur" autocomplete="current-password"></div>
+  <div class="field"><label for="p-new">Nova senha <span class="hint">(mínimo de 8 caracteres, com letras e números)</span></label><input type="password" id="p-new" autocomplete="new-password"></div>
+  <div class="field"><label for="p-new2">Repita a nova senha</label><input type="password" id="p-new2" autocomplete="new-password"></div>`;
+async function submitPassword() {
+  const next = $('#p-new').value, problem = passwordProblem(next);
+  if (problem) throw new Error(problem);
+  if (next !== $('#p-new2').value) throw new Error('As senhas não são iguais.');
+  return api('/api/auth/password', { method: 'POST', body: { current: $('#p-cur').value, next } });
+}
+
+function renderFirstAccess() {
+  $('#app').innerHTML = `<div class="login"><div class="card">
+    <h1>Crie a sua senha</h1>
+    <p class="muted" style="margin:0 0 20px">Olá, ${esc(S.me.name.split(' ')[0])}. A senha que você recebeu é provisória: escolha uma nova para continuar.</p>
+    <form id="first" novalidate>${passwordFields(true)}
+      <div class="row"><button class="btn primary" type="submit">Salvar e entrar</button><button class="btn" type="button" id="f-out">Sair</button></div></form>
+  </div></div>`;
+  $('#f-out').onclick = logout;
+  $('#first').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const me = await submitPassword(); toast('Senha criada.'); await enter(me); } catch (err) { toast(err.message, true); }
+  });
+}
+
+function changePassword() {
+  const m = modal({
+    title: 'Alterar senha',
+    body: `<form id="chg" novalidate>${passwordFields(false)}</form>`,
+    footer: '<button class="btn" data-close>Cancelar</button><button class="btn primary" type="submit" form="chg">Salvar</button>',
+  });
+  $('#p-cur', m.el).focus();
+  $('#chg', m.el).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { await submitPassword(); m.close(); toast('Senha alterada. Os outros aparelhos foram desconectados.'); } catch (err) { toast(err.message, true); }
+  });
+}
+
+async function logout() {
+  try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* a sessão já tinha terminado */ }
+  S.me = null;
+  if (location.hash) location.hash = ''; else route();
+}
+
+// ---------- menu ----------
+// O menu segue o perfil da pessoa: gestores do RH veem a própria área e a gestão.
+function navGroups() {
+  const mine = { title: 'Minha área', items: [
+    ['dashboard', 'Meu progresso', 'progresso'],
+    ['treinamentos', 'Meus treinamentos', 'livro', S.me.myPending],
+    ['enviar', 'Enviar certificado', 'enviar'],
+  ] };
+  const manage = { title: 'Gestão do RH', items: [
+    ['painel', 'Painel geral', 'painel'],
+    ['aprovacoes', 'Aprovações', 'aprovar', S.me.approvals],
+    ['lancar', 'Lançar treinamento', 'adicionar'],
+    ['importar', 'Importar treinamentos', 'planilha'],
+    ['todos', 'Todos os treinamentos', 'lista'],
+    ['funcionarios', 'Progresso da empresa', 'grafico'],
+    ['cadastro', 'Funcionários e acesso', 'pessoas'],
+    ['categorias', 'Categorias e regras', 'ajustes'],
+  ] };
+  return S.me.role === 'admin' ? [manage] : S.me.role === 'manager' ? [mine, manage] : [mine];
 }
 
 function renderShell(active) {
@@ -180,9 +239,17 @@ function renderShell(active) {
       <nav class="nav"></nav>
       <div class="who"></div></aside><main class="main" id="main"></main></div>`;
   }
-  $('.nav').innerHTML = navItems().map(([k, label, badge]) => `<a href="#/${k}" class="${k === active || (active === 'funcionario' && k === 'funcionarios') ? 'active' : ''}"><span class="ico">${ICONS[k]}</span>${label}${badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('');
-  $('.who').innerHTML = `<span class="role">${S.me.role === 'hr' ? 'Recursos Humanos' : 'Funcionário'}</span><b>${esc(S.me.name)}</b><span class="small">${esc(S.me.email)}</span><button id="logout">Trocar usuário</button>${S.demo ? '<div class="small" style="margin-top:8px;color:#8b95ad">Modo demonstração · dados salvos neste navegador</div>' : ''}`;
-  $('#logout').onclick = () => { store.set('uid', null); S.me = null; location.hash = ''; route(); };
+  const groups = navGroups();
+  if (active === 'funcionario') active = 'funcionarios';
+  $('.nav').innerHTML = groups.map((g) => `${groups.length > 1 ? `<div class="nav-title">${g.title}</div>` : ''}${g.items.map(([k, label, ico, badge]) =>
+    `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''}>${icon(ico)}${label}${badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}`).join('');
+  const current = $('.nav a.active');
+  if (current) $('.nav').scrollLeft = current.offsetLeft - 60; // no celular o menu rola na horizontal
+  $('.who').innerHTML = `<span class="role">${ROLES[S.me.role]}</span><b>${esc(S.me.name)}</b><span class="small">${esc(S.me.email)}</span>
+    <div class="who-actions"><button id="chpw">${icon('chave', 16)}Senha</button><button id="logout">${icon('sair', 16)}Sair</button></div>
+    ${S.demo ? '<div class="small" style="margin-top:8px;color:#8b95ad">Modo demonstração · dados salvos neste navegador</div>' : ''}`;
+  $('#chpw').onclick = changePassword;
+  $('#logout').onclick = logout;
 }
 
 async function refreshMe() {
@@ -192,14 +259,16 @@ async function refreshMe() {
 }
 
 async function route() {
-  if (!S.me) { $('#app').innerHTML = ''; return renderLogin(); }
+  if (!S.me) return renderLogin();
+  if (S.me.must_change) return renderFirstAccess();
   const [p, qs] = location.hash.slice(1).split('?');
   const parts = p.split('/').filter(Boolean);
-  const views = S.me.role === 'hr'
-    ? { painel: vHrDashboard, aprovacoes: vApprovals, lancar: vLaunch, importar: vImport, treinamentos: vAllTrainings, funcionarios: vEmployees, funcionario: vEmployee, categorias: vCategories }
-    : { dashboard: vDashboard, treinamentos: vMyTrainings, enviar: vSubmit };
+  const views = {
+    ...(S.me.role !== 'admin' && { dashboard: vDashboard, treinamentos: vMyTrainings, enviar: vSubmit }),
+    ...(isManager(S.me) && { painel: vHrDashboard, aprovacoes: vApprovals, lancar: vLaunch, importar: vImport, todos: vAllTrainings, funcionarios: vEmployees, funcionario: vEmployee, cadastro: vPeople, categorias: vCategories }),
+  };
   const v = views[parts[0]];
-  if (!v) { location.hash = S.me.role === 'hr' ? '#/painel' : '#/dashboard'; return; }
+  if (!v) { location.hash = home(); return; }
   renderShell(parts[0]);
   const main = $('#main');
   main.innerHTML = '<div class="loading">Carregando…</div>';
@@ -276,7 +345,7 @@ function trainingsTable(rows, { showUser = false, selectable = false, actions = 
   </tr></thead><tbody>
   ${rows.map((t) => `<tr data-id="${t.id}">
     ${selectable ? `<td><input type="checkbox" data-sel value="${t.id}" aria-label="Selecionar"></td>` : ''}
-    ${showUser ? `<td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(t.user_name)}</span><div><a href="#/funcionario/${t.user_id}">${esc(t.user_name)}</a><div class="small muted">${esc(t.user_email)}</div></div></div></td>` : ''}
+    ${showUser ? `<td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(t.user_name)}</span><div><a href="#/funcionario/${t.user_id}">${esc(t.user_name)}</a>${t.user_active ? '' : ' <span class="pill neutral">Desativado</span>'}<div class="small muted">${esc(t.user_email)}</div></div></div></td>` : ''}
     ${compact ? '' : `<td>${catTag(t)}</td>`}
     <td>${compact ? `<div class="small" style="margin-bottom:2px">${catTag(t)}</div>` : ''}<a href="javascript:void 0" data-detail="${t.id}"><b>${esc(t.name)}</b></a><div class="small muted">${esc(t.institution || '')}${t.source === 'hr' ? `${t.institution ? ' · ' : ''}${sourceLabel(t)}` : ''}</div>
       ${t.status === 'rejected' && t.rejection_reason ? `<div class="reason">Motivo: ${esc(t.rejection_reason)}</div>` : ''}</td>
@@ -330,7 +399,7 @@ function wireTable(container, rows, onSelChange) {
 // =================== FUNCIONÁRIO ===================
 async function vDashboard(main) {
   main.innerHTML = `<div class="page-head"><div><h1>Olá, ${esc(S.me.name.split(' ')[0])}</h1><p>Acompanhe seu progresso de treinamentos (1 hora = 1 MDU).</p></div>
-    <div class="row"><span id="ysel"></span><a class="btn primary" href="#/enviar">⇪ Enviar certificado</a></div></div>
+    <div class="row"><span id="ysel"></span><a class="btn primary" href="#/enviar">${icon('enviar', 16)} Enviar certificado</a></div></div>
     <div id="prog"></div>
     <div class="section"><div class="row" style="margin-bottom:12px"><h2 style="margin:0">Treinamentos recentes</h2><span class="spacer"></span><a href="#/treinamentos">Ver todos →</a></div><div id="recent"></div></div>`;
   const load = async () => {
@@ -346,7 +415,7 @@ async function vDashboard(main) {
 
 async function vMyTrainings(main) {
   main.innerHTML = `<div class="page-head"><div><h1>Meus treinamentos</h1><p>Todos os treinamentos lançados para você, enviados por você ou pelo RH.</p></div>
-    <a class="btn primary" href="#/enviar">⇪ Enviar certificado</a></div>
+    <a class="btn primary" href="#/enviar">${icon('enviar', 16)} Enviar certificado</a></div>
     <div class="filters">
       <input type="search" id="f-q" placeholder="Buscar pelo nome do treinamento…">
       <select id="f-cat">${catOptions()}</select>
@@ -511,7 +580,7 @@ function wireHrFilters(load) {
   ['#f-emp', '#f-q'].forEach((s) => $(s)?.addEventListener('input', debounce(load)));
   ['#f-cat', '#f-status', '#f-src', '#f-year'].forEach((s) => $(s)?.addEventListener('change', load));
 }
-const hrQs = (extra = {}) => new URLSearchParams({ employee: $('#f-emp')?.value || '', q: $('#f-q')?.value || '', categoryId: $('#f-cat')?.value || '', ...extra });
+const hrQs = (extra = {}) => new URLSearchParams({ scope: 'all', employee: $('#f-emp')?.value || '', q: $('#f-q')?.value || '', categoryId: $('#f-cat')?.value || '', ...extra });
 
 async function vApprovals(main) {
   main.innerHTML = `<div class="page-head"><div><h1>Aprovações</h1><p>Certificados enviados pelos funcionários aguardando análise.</p></div></div>
@@ -524,7 +593,7 @@ async function vApprovals(main) {
   };
   const after = () => { load(); refreshMe(); };
   const load = async () => {
-    const rows = await api('/api/trainings?' + hrQs({ status: 'pending' }));
+    const rows = await api('/api/trainings?' + hrQs({ status: 'pending', activeOnly: '1' }));
     sel = []; renderBulk();
     $('#list').innerHTML = trainingsTable(rows, {
       showUser: true, selectable: true,
@@ -543,7 +612,7 @@ async function vApprovals(main) {
 
 async function vAllTrainings(main) {
   main.innerHTML = `<div class="page-head"><div><h1>Todos os treinamentos</h1><p>Consulta de todos os lançamentos (enviados por funcionários e lançados pelo RH).</p></div>
-    <div class="row"><select id="f-year" style="width:auto"><option value="">Todos os anos</option></select><a class="btn primary" href="#/lancar">＋ Lançar treinamento</a></div></div>
+    <div class="row"><select id="f-year" style="width:auto"><option value="">Todos os anos</option></select><a class="btn primary" href="#/lancar">${icon('adicionar', 16)} Lançar treinamento</a></div></div>
     ${hrFilters({ status: true })}<div id="list"></div>`;
   const ov = await api('/api/overview');
   $('#f-year').innerHTML += ov.years.map((y) => `<option>${y}</option>`).join('');
@@ -600,9 +669,9 @@ async function vLaunch(main, _parts, qs) {
   const fi = fileInput($('#file'), { required: false });
   const renderList = () => {
     const q = $('#p-q').value.toLowerCase();
-    const vis = emps.filter((e) => !q || e.name.toLowerCase().includes(q) || e.email.toLowerCase().includes(q) || (e.area || '').toLowerCase().includes(q));
+    const vis = emps.filter((e) => !q || e.name.toLowerCase().includes(q) || e.email.toLowerCase().includes(q) || (e.team || '').toLowerCase().includes(q));
     $('#p-list').innerHTML = vis.map((e) => `<label class="picker-item ${selected.has(e.id) ? 'sel' : ''}"><input type="checkbox" value="${e.id}" ${selected.has(e.id) ? 'checked' : ''}>
-      <span class="avatar">${initials(e.name)}</span><span style="flex:1"><b>${esc(e.name)}</b><div class="em">${esc(e.email)}</div></span><span class="small muted">${esc(e.area || '')}</span></label>`).join('') || '<div class="empty">Nenhum funcionário encontrado.</div>';
+      <span class="avatar">${initials(e.name)}</span><span style="flex:1"><b>${esc(e.name)}</b><div class="em">${esc(e.email)}</div></span><span class="small muted">${esc(e.team || '')}</span></label>`).join('') || '<div class="empty">Nenhum funcionário encontrado.</div>';
     $$('#p-list input').forEach((c) => c.addEventListener('change', () => { c.checked ? selected.add(Number(c.value)) : selected.delete(Number(c.value)); c.closest('.picker-item').classList.toggle('sel', c.checked); count(); }));
     return vis;
   };
@@ -651,7 +720,7 @@ async function vLaunch(main, _parts, qs) {
 }
 
 async function vEmployees(main) {
-  main.innerHTML = `<div class="page-head"><div><h1>Funcionários</h1><p>Situação de cada funcionário na meta anual e no mínimo/máximo de cada categoria.</p></div><span id="ysel"></span></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Progresso da empresa</h1><p>Situação de cada funcionário ativo na meta anual e no mínimo/máximo de cada categoria.</p></div><span id="ysel"></span></div>
     <div class="filters"><input type="search" id="f-emp" placeholder="Buscar funcionário…">
       <select id="f-sit"><option value="">Todas as situações</option><option value="met">Meta cumprida</option><option value="notmet">Meta não cumprida</option><option value="below">Com mínimo pendente</option></select>
       <span class="spacer"></span>
@@ -665,7 +734,7 @@ async function vEmployees(main) {
     $('#list').innerHTML = `<div class="table-wrap"><table class="matrix"><thead><tr><th>Funcionário</th>
       ${data.categories.map((c) => `<th class="cell" title="${esc(c.name)} — ${ruleText(c)}"><span class="tag"><span class="dot" style="background:${c.color}"></span>${esc(c.short)}</span><div class="small" style="text-transform:none;font-weight:400">${c.min_hours != null ? 'mín ' + fmtH(c.min_hours) : '—'} / ${c.max_hours != null ? 'máx ' + fmtH(c.max_hours) : '—'}</div></th>`).join('')}
       <th>Meta anual (${fmtH(data.goal)} MDUs)</th><th class="num">Em análise</th></tr></thead><tbody>
-      ${rows.map((e) => `<tr class="clickable" data-go="${e.id}"><td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(e.name)}</span><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.area || '')}</div></div></div></td>
+      ${rows.map((e) => `<tr class="clickable" data-go="${e.id}"><td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(e.name)}</span><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.team || '')}</div></div></div></td>
         ${e.categories.map((c) => `<td class="cell"><span class="cell-v ${c.status}" title="${esc(c.name)}: ${fmtH(c.approved)} aprovadas">${fmtH(c.approved)}</span></td>`).join('')}
         <td class="nowrap"><div class="row" style="flex-wrap:nowrap;gap:10px"><div><b>${fmtH(e.totals.counted)}</b><span class="muted"> / ${fmtH(e.totals.goal)}</span>
           <div class="meter mini"><span style="width:${e.totals.goalPct}%;background:${e.totals.metGoal ? 'var(--good)' : 'var(--primary)'}"></span></div></div>
@@ -687,8 +756,9 @@ async function vEmployees(main) {
 }
 
 async function vEmployee(main, [id]) {
-  main.innerHTML = `<div class="page-head"><div><a href="#/funcionarios" class="small">← Funcionários</a><h1 id="ename" style="margin-top:6px">…</h1><p id="email"></p></div>
-    <div class="row"><span id="ysel"></span><a class="btn primary" href="#/lancar?u=${esc(id)}">＋ Lançar treinamento</a></div></div>
+  main.innerHTML = `<div class="page-head"><div><a href="#/funcionarios" class="small">← Progresso da empresa</a><h1 id="ename" style="margin-top:6px">…</h1><p id="email"></p></div>
+    <div class="row"><span id="ysel"></span><a class="btn primary" id="launch" href="#/lancar?u=${esc(id)}">${icon('adicionar', 16)} Lançar treinamento</a></div></div>
+    <div id="gone"></div>
     <div id="prog"></div>
     <div class="section"><h2>Treinamentos</h2>
       <div class="filters"><input type="search" id="f-q" placeholder="Nome do treinamento…"><select id="f-cat">${catOptions()}</select>
@@ -709,7 +779,9 @@ async function vEmployee(main, [id]) {
   const load = async () => {
     const p = await renderProgress($('#prog'), id);
     $('#ename').textContent = p.user.name;
-    $('#email').textContent = `${p.user.email} · ${p.user.area || ''}`;
+    $('#email').textContent = [p.user.email, p.user.job_title, p.user.team, p.user.manager && `Gestor: ${p.user.manager}`].filter(Boolean).join(' · ');
+    $('#launch').style.display = p.user.active ? '' : 'none';
+    $('#gone').innerHTML = p.user.active ? '' : `<div class="alert warn" style="margin-bottom:16px">Funcionário desativado em ${fmtD(p.user.deactivated_at)}. O histórico fica guardado, mas não conta nos resultados da empresa.</div>`;
     $('#ysel').innerHTML = yearSelect(p.years);
     $('#year').onchange = (e) => { S.year = e.target.value; load(); };
     await loadList();
@@ -806,7 +878,7 @@ async function vHrDashboard(main) {
         <div class="vbars-x">${MONTHS.map((m) => `<span>${m}</span>`).join('')}</div></div>
       <div class="card section"><div class="chart-title"><h2>Mais distantes da meta</h2><a href="#/funcionarios" class="small">Ver todos →</a></div>
         ${far.length ? `<div class="table-wrap"><table><thead><tr><th>Funcionário</th><th>Meta anual</th><th>Mínimos pendentes</th><th class="num">Em análise</th></tr></thead><tbody>
-        ${far.map((e) => `<tr class="clickable" data-go="${e.id}"><td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(e.name)}</span><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.area || '')}</div></div></div></td>
+        ${far.map((e) => `<tr class="clickable" data-go="${e.id}"><td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(e.name)}</span><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.team || '')}</div></div></div></td>
           <td><b>${fmtH(e.totals.counted)}</b><span class="muted"> / ${fmtH(goal)}</span><div class="meter mini"><span style="width:${e.totals.goalPct}%"></span></div></td>
           <td>${e.totals.minsMissing.length ? e.totals.minsMissing.map((m) => `<span class="pill warn">${esc(m)}</span>`).join(' ') : '<span class="muted">—</span>'}</td>
           <td class="num">${e.totals.pending ? fmtH(e.totals.pending) : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Todos cumpriram a meta 🎉</div>'}</div>`;
@@ -818,8 +890,8 @@ async function vHrDashboard(main) {
 // ---------- Importação de planilha (RH) ----------
 async function vImport(main) {
   const { readSheet, mapColumns, toRecords, FIELD_LABELS, TEMPLATE_CSV } = await import('./sheet-reader.js');
-  main.innerHTML = `<div class="page-head"><div><h1>Importar planilha</h1><p>Carga em massa de treinamentos já realizados (ex.: o histórico de ${new Date().getFullYear()} exportado do Pipefy). Os itens importados entram como aprovados.</p></div>
-    <button class="btn" id="tpl">⇩ Baixar modelo</button></div>
+  main.innerHTML = `<div class="page-head"><div><h1>Importar treinamentos</h1><p>Carga em massa de treinamentos já realizados (ex.: o histórico de ${new Date().getFullYear()} exportado do Pipefy). Os itens importados entram como aprovados.</p></div>
+    <button class="btn" id="tpl">${icon('baixar', 16)} Baixar modelo</button></div>
     <div class="split"><div class="card"><h2>1. Escolha o arquivo</h2><div id="drop"></div><div id="cols" style="margin-top:14px"></div></div>
     <div class="card"><h2>Como funciona</h2><ul class="muted" style="padding-left:18px;line-height:1.7;margin:0">
       <li>Formatos: <b>.xlsx</b> (primeira aba) ou <b>.csv</b>. A primeira linha deve ter os nomes das colunas.</li>
@@ -828,12 +900,7 @@ async function vImport(main) {
       <li>Linhas já cadastradas (mesmo funcionário, nome e data) são ignoradas, então reimportar a mesma planilha não duplica nada.</li>
       <li>Você confere tudo antes de confirmar.</li></ul></div></div>
     <div id="preview" class="section"></div>`;
-  $('#tpl').onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([TEMPLATE_CSV], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'modelo-importacao-treinamentos.csv';
-    a.click();
-  };
+  $('#tpl').onclick = () => download('modelo-importacao-treinamentos.csv', TEMPLATE_CSV);
   let records = null, result = null, filter = 'all';
   const STATUS_IMP = { ok: ['good', 'OK'], adjusted: ['info', 'Categoria ajustada'], duplicate: ['neutral', 'Já cadastrado'], error: ['bad', 'Erro'] };
 
@@ -864,7 +931,7 @@ async function vImport(main) {
         const r = await api('/api/import', { method: 'POST', body: { rows: records, commit: true } });
         toast(`${r.created} treinamento(s) importado(s).`);
         $('#preview').innerHTML = `<div class="card"><div class="alert info"><b>${r.created} treinamento(s) importado(s) com sucesso.</b> Eles já aparecem no progresso dos funcionários e no painel.</div>
-          <div class="row" style="margin-top:14px"><a class="btn primary" href="#/painel">Ver painel geral</a><a class="btn" href="#/treinamentos">Ver todos os treinamentos</a></div></div>`;
+          <div class="row" style="margin-top:14px"><a class="btn primary" href="#/painel">Ver painel geral</a><a class="btn" href="#/todos">Ver todos os treinamentos</a></div></div>`;
         records = null;
         fi.reset(); $('#cols').innerHTML = '';
       } catch (e) { toast(e.message, true); btn.disabled = false; }
@@ -889,28 +956,238 @@ async function vImport(main) {
     } catch (e) { $('#preview').innerHTML = `<div class="card"><div class="alert bad">${esc(e.message)}</div></div>`; }
   };
 
-  // área de envio (reaproveita o componente de arquivo, aceitando planilhas)
-  const fi = (() => {
-    const el = $('#drop');
-    const render = () => {
-      el.innerHTML = `<div class="drop" tabindex="0" role="button"><b>Clique para escolher</b> ou arraste a planilha aqui<div class="small" style="margin-top:4px">.xlsx ou .csv</div></div>
-        <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`;
-      const drop = $('.drop', el), inp = $('input', el);
-      drop.onclick = () => inp.click();
-      drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
-      inp.onchange = () => inp.files[0] && pick(inp.files[0]);
-      drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
-      drop.ondragleave = () => drop.classList.remove('over');
-      drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); };
+  const fi = sheetInput(handle);
+}
+
+// Área de envio de planilha (#drop), com #cols (colunas reconhecidas) e #preview na mesma tela.
+function sheetInput(onFile) {
+  const el = $('#drop');
+  const render = () => {
+    el.innerHTML = `<div class="drop" tabindex="0" role="button"><b>Clique para escolher</b> ou arraste a planilha aqui<div class="small" style="margin-top:4px">.xlsx ou .csv</div></div>
+      <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`;
+    const drop = $('.drop', el), inp = $('input', el);
+    drop.onclick = () => inp.click();
+    drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
+    inp.onchange = () => inp.files[0] && pick(inp.files[0]);
+    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+    drop.ondragleave = () => drop.classList.remove('over');
+    drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); };
+  };
+  const pick = (f) => {
+    el.innerHTML = `<div class="file-chip">${icon('planilha', 22)}<div style="flex:1;min-width:0"><b style="word-break:break-all">${esc(f.name)}</b><div class="small muted">${(f.size / 1024).toFixed(0)} KB</div></div><button type="button" class="btn sm" data-rm>Trocar arquivo</button></div>`;
+    $('[data-rm]', el).onclick = () => { render(); $('#cols').innerHTML = ''; $('#preview').innerHTML = ''; };
+    onFile(f);
+  };
+  render();
+  return { reset: render };
+}
+
+// =================== FUNCIONÁRIOS E ACESSO (RH) ===================
+const accessPill = (u) => (!u.active ? `<span class="pill neutral">Desativado</span><div class="small muted" style="margin-top:3px">em ${fmtD(u.deactivated_at)}</div>`
+  : u.must_change ? '<span class="pill warn">Acesso pendente</span>' : '<span class="pill good">Ativo</span>');
+
+async function vPeople(main, [sub]) {
+  if (sub === 'importar') return vPeopleImport(main);
+  main.innerHTML = `<div class="page-head"><div><h1>Funcionários e acesso</h1><p>Cadastro, senhas e desligamentos. Só quem está ativo consegue entrar e conta nos resultados da empresa.</p></div>
+    <div class="row"><a class="btn" href="#/cadastro/importar">${icon('planilha', 16)} Importar planilha</a><button class="btn primary" id="new">${icon('adicionar', 16)} Novo funcionário</button></div></div>
+    <div class="stat-row" id="stats" style="margin-bottom:16px"></div>
+    <div class="filters"><input type="search" id="f-q" placeholder="Nome, e-mail, cargo ou gestor…"><select id="f-team"></select></div>
+    <div id="bulk"></div><div id="list"></div>`;
+  const FILTERS = {
+    active: ['Ativos', (u) => u.active],
+    pending: ['Acesso pendente', (u) => u.active && u.must_change],
+    manager: ['Gestores do RH', (u) => u.role === 'manager'],
+    inactive: ['Desativados', (u) => !u.active],
+  };
+  let users = [], show = 'active';
+
+  const draw = () => {
+    const q = $('#f-q').value.toLowerCase().trim(), team = $('#f-team').value;
+    $('#stats').innerHTML = Object.entries(FILTERS).map(([k, [label, test]]) => `<button class="stat ${show === k ? 'active' : ''}" data-show="${k}" aria-pressed="${show === k}"><span class="small muted">${label}</span><b>${users.filter(test).length}${k === 'manager' ? `<small> de ${MAX_MANAGERS}</small>` : ''}</b></button>`).join('');
+    const rows = users.filter((u) => FILTERS[show][1](u) && (!team || u.team === team)
+      && (!q || [u.name, u.email, u.job_title, u.manager].some((v) => (v || '').toLowerCase().includes(q))));
+    const canReset = show === 'pending' ? rows.filter((u) => !resetPasswordProblem(S.me, u)) : [];
+    $('#bulk').innerHTML = canReset.length ? `<div class="alert info row" style="margin-bottom:12px"><span style="flex:1">Estas pessoas ainda não trocaram a senha provisória. Se a lista de senhas se perdeu, gere novas: as anteriores deixam de valer.</span>
+      <button class="btn sm" id="b-pw">Gerar senhas para ${canReset.length}</button></div>` : '';
+    $('#list').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Funcionário</th><th>Cargo</th><th>Gestor</th><th>Time</th><th>Acesso</th><th></th></tr></thead><tbody>
+      ${rows.map((u) => `<tr data-id="${u.id}" class="${u.active ? '' : 'off'}"><td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(u.name)}</span><div><b>${esc(u.name)}</b>${u.role === 'manager' ? ` <span class="pill info">${ROLES.manager}</span>` : ''}<div class="small muted">${esc(u.email)}</div></div></div></td>
+        <td>${esc(u.job_title || '—')}</td><td>${esc(u.manager || '—')}</td><td>${esc(u.team || '—')}</td><td>${accessPill(u)}</td>
+        <td class="right nowrap"><button class="btn sm" data-edit>Editar</button> ${u.active ? (u.id === S.me.id ? '' : '<button class="btn bad sm" data-off>Desativar</button>') : '<button class="btn sm" data-on>Reativar</button>'}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nenhum funcionário encontrado.</td></tr>'}
+      </tbody></table></div><div class="table-foot"><span>${rows.length} funcionário(s)</span></div>`;
+    $$('[data-show]').forEach((b) => (b.onclick = () => { show = b.dataset.show; draw(); }));
+    $('#b-pw')?.addEventListener('click', async () => {
+      if (!confirm(`Gerar novas senhas provisórias para ${canReset.length} funcionário(s)? As anteriores deixam de valer.`)) return;
+      try { passwordsModal((await api('/api/users/passwords', { method: 'POST', body: { ids: canReset.map((u) => u.id) } })).passwords); } catch (e) { toast(e.message, true); }
+    });
+    const on = (sel, fn) => $$(sel, $('#list')).forEach((b) => (b.onclick = () => fn(users.find((u) => u.id === Number(b.closest('tr').dataset.id)))));
+    on('[data-edit]', (u) => personModal(u, users, load));
+    on('[data-off]', (u) => setActive(u, false));
+    on('[data-on]', (u) => setActive(u, true));
+  };
+  const setActive = async (u, active) => {
+    const text = active ? `Reativar ${u.name}? A pessoa volta a poder entrar com a senha que já tinha e a contar nos resultados da empresa.`
+      : `Desativar ${u.name}? O acesso é cortado na hora${u.role === 'manager' ? ', o perfil de gestor do RH é retirado' : ''} e os MDUs deixam de contar nos resultados da empresa. O histórico fica guardado.`;
+    if (!confirm(text)) return;
+    try { await api(`/api/users/${u.id}/active`, { method: 'PUT', body: { active } }); toast(active ? 'Funcionário reativado.' : 'Funcionário desativado.'); await load(); refreshMe(); }
+    catch (e) { toast(e.message, true); }
+  };
+  const load = async () => {
+    users = await api('/api/users');
+    const team = $('#f-team').value, teams = [...new Set(users.map((u) => u.team).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    $('#f-team').innerHTML = '<option value="">Todos os times</option>' + teams.map((t) => `<option ${t === team ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    draw();
+  };
+  $('#f-q').addEventListener('input', draw);
+  $('#f-team').addEventListener('change', draw);
+  $('#new').onclick = () => personModal(null, users, load);
+  await load();
+}
+
+function personModal(u, users, done) {
+  const admin = S.me.role === 'admin';
+  const options = (id, values) => `<datalist id="${id}">${[...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
+  const pwProblem = u && resetPasswordProblem(S.me, u);
+  const m = modal({
+    title: u ? `Editar ${u.name}` : 'Novo funcionário',
+    body: `<form id="person" novalidate>
+      <div class="field"><label for="u-name"><span class="req">*</span> Nome</label><input type="text" id="u-name" maxlength="160" value="${esc(u?.name || '')}"></div>
+      <div class="field"><label for="u-email"><span class="req">*</span> E-mail <span class="hint">(usado para entrar no sistema)</span></label><input type="email" id="u-email" maxlength="160" value="${esc(u?.email || '')}"></div>
+      <div class="two"><div class="field"><label for="u-job">Cargo</label><input type="text" id="u-job" maxlength="160" value="${esc(u?.job_title || '')}"></div>
+        <div class="field"><label for="u-team">Time</label><input type="text" id="u-team" maxlength="160" list="dl-team" value="${esc(u?.team || '')}"></div></div>
+      <div class="field"><label for="u-mgr">Gestor</label><input type="text" id="u-mgr" maxlength="160" list="dl-mgr" value="${esc(u?.manager || '')}"></div>
+      <div class="field"><label for="u-role">Perfil de acesso</label><select id="u-role" ${admin && (!u || u.active) ? '' : 'disabled'}>${['employee', 'manager'].map((r) => `<option value="${r}" ${(u?.role || 'employee') === r ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>
+        <span class="hint">${admin ? `Gestores do RH veem as telas de gestão além da própria área. Máximo de ${MAX_MANAGERS} pessoas.` : 'Somente o admin geral altera o perfil de acesso.'}</span></div>
+      ${options('dl-team', users.map((x) => x.team))}${options('dl-mgr', [...users.map((x) => x.manager), ...users.filter((x) => x.active).map((x) => x.name)])}
+      ${u ? `<div class="row pw-row"><span style="flex:1"><b>Senha</b><br><span class="small muted">${esc(pwProblem || 'Para quem esqueceu a senha ou ainda não entrou.')}</span></span><button class="btn sm" type="button" id="u-pw" ${pwProblem ? 'disabled' : ''}>${icon('chave', 15)} Gerar senha provisória</button></div>`
+        : '<p class="muted small" style="margin:0">Ao salvar, o sistema gera uma senha provisória para você repassar. Ela é trocada no primeiro acesso.</p>'}
+    </form>`,
+    footer: `<button class="btn" data-close>Cancelar</button><button class="btn primary" type="submit" form="person">${u ? 'Salvar' : 'Cadastrar'}</button>`,
+  });
+  $('#u-name', m.el).focus();
+  $('#u-pw', m.el)?.addEventListener('click', async () => {
+    if (!confirm(`Gerar uma nova senha provisória para ${u.name}? A senha atual deixa de valer.`)) return;
+    try { const r = await api('/api/users/passwords', { method: 'POST', body: { ids: [u.id] } }); m.close(); passwordsModal(r.passwords); done(); } catch (e) { toast(e.message, true); }
+  });
+  $('#person', m.el).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = (id) => $(id, m.el).value;
+    const body = { name: v('#u-name'), email: v('#u-email'), job_title: v('#u-job'), manager: v('#u-mgr'), team: v('#u-team'), role: v('#u-role') };
+    try {
+      const r = await api(u ? `/api/users/${u.id}` : '/api/users', { method: u ? 'PUT' : 'POST', body });
+      m.close();
+      toast(u ? 'Cadastro atualizado.' : 'Funcionário cadastrado.');
+      if (!u) passwordsModal([r]);
+      await done();
+      refreshMe();
+    } catch (err) { toast(err.message, true); }
+  });
+}
+
+// Senhas provisórias só existem em texto nesta tela; depois, só gerando outras.
+const PW_NOTE = 'Estas senhas aparecem <b>só agora</b>. Repasse cada uma à própria pessoa, que cria a senha definitiva no primeiro acesso.';
+const passwordsTable = (list) => `<div class="table-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>Funcionário</th><th>Senha provisória</th></tr></thead><tbody>
+  ${list.map((p) => `<tr><td><b>${esc(p.name)}</b><div class="small muted">${esc(p.email)}</div></td><td><code class="pw">${esc(p.password)}</code></td></tr>`).join('')}</tbody></table></div>`;
+const downloadPasswords = (list) => download('senhas-provisorias.csv', toCsv(['Nome', 'E-mail', 'Senha provisória'], list.map((p) => [p.name, p.email, p.password])));
+function passwordsModal(list) {
+  const m = modal({
+    title: list.length > 1 ? `${list.length} senhas provisórias` : 'Senha provisória',
+    sticky: true,
+    body: `<div class="alert warn" style="margin-bottom:14px">${PW_NOTE}</div>${passwordsTable(list)}`,
+    footer: `<button class="btn" id="pw-dl">${icon('baixar', 16)} Baixar lista (.csv)</button><button class="btn primary" data-close>Já anotei</button>`,
+  });
+  $('#pw-dl', m.el).onclick = () => downloadPasswords(list);
+}
+
+// ---------- Importação da planilha de funcionários ----------
+async function vPeopleImport(main) {
+  const { readSheet, mapColumns, toRecords, PEOPLE_FIELDS } = await import('./sheet-reader.js');
+  main.innerHTML = `<div class="page-head"><div><a href="#/cadastro" class="small">← Funcionários e acesso</a><h1 style="margin-top:6px">Importar planilha de funcionários</h1><p>Atualiza o cadastro inteiro de uma vez a partir da lista completa de funcionários.</p></div>
+    <button class="btn" id="tpl">${icon('baixar', 16)} Baixar planilha atual</button></div>
+    <div class="split"><div class="card"><h2>1. Escolha o arquivo</h2><div id="drop"></div><div id="cols" style="margin-top:14px"></div></div>
+    <div class="card"><h2>Como funciona</h2><ul class="muted" style="padding-left:18px;line-height:1.7;margin:0">
+      <li>Colunas: <b>Nome, E-mail, Cargo, Gestor e Time</b>, em .xlsx (primeira aba) ou .csv.</li>
+      <li>Quem já está cadastrado é encontrado pelo e-mail e atualizado com os dados da planilha.</li>
+      <li>Quem é novo recebe uma senha provisória.</li>
+      <li>Quem <b>não está na planilha é desativado</b> (desligamento). Por isso, envie sempre a lista completa.</li>
+      <li>Nada é gravado antes de você conferir e confirmar.</li></ul></div></div>
+    <div id="preview" class="section"></div>`;
+  $('#tpl').onclick = async () => {
+    const rows = (await api('/api/users')).filter((u) => u.active);
+    download('funcionarios.csv', toCsv(Object.values(PERSON_FIELDS), rows.map((u) => Object.keys(PERSON_FIELDS).map((f) => u[f]))));
+  };
+  const KIND = { new: ['good', 'Novo'], updated: ['info', 'Atualizado'], reactivated: ['good', 'Reativado'], unchanged: ['neutral', 'Sem alteração'], deactivate: ['bad', 'Desativar'], error: ['bad', 'Erro'] };
+  const ORDER = ['error', 'new', 'reactivated', 'updated', 'unchanged'];
+  let records = null, result = null, filter = 'all';
+
+  const whatChanges = (r) => {
+    const info = [r.job_title, r.team, r.manager && `Gestor: ${r.manager}`].filter(Boolean).join(' · ');
+    if (r.status === 'error') return `<span class="reason">${esc(r.message)}</span>`;
+    if (r.status === 'deactivate') return `Não está na planilha: perde o acesso${r.role === 'manager' ? ' e o perfil de gestor do RH' : ''}<div class="small muted">${esc(info)}</div>`;
+    if (r.status === 'new') return `<span class="small">${esc(info || 'Sem cargo, gestor e time')}</span>`;
+    const list = r.changes.map((c) => `<div class="small">${c.label}: <span class="muted">${esc(c.from || '(vazio)')}</span> → <b>${esc(c.to || '(vazio)')}</b></div>`).join('');
+    return (r.status === 'reactivated' ? '<div class="small">Volta a ter acesso</div>' : '') + list || '<span class="muted">—</span>';
+  };
+
+  const drawPreview = () => {
+    const gone = result.deactivate;
+    const rows = [...result.rows, ...gone.map((u) => ({ ...u, status: 'deactivate', changes: [] }))];
+    const cnt = (s) => rows.filter((r) => r.status === s).length;
+    const shown = rows.filter((r) => (filter === 'all' ? r.status !== 'deactivate' : r.status === filter))
+      .sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status)); // o que muda vem antes
+    const total = cnt('new') + cnt('updated') + cnt('reactivated') + gone.length;
+    const goneManagers = gone.filter((u) => u.role === 'manager');
+    const stats = [['all', 'Linhas lidas', result.rows.length], ['new', 'Novos', cnt('new')], ['updated', 'Atualizados', cnt('updated')], ['reactivated', 'Reativados', cnt('reactivated')],
+      ['unchanged', 'Sem alteração', cnt('unchanged')], ['deactivate', 'Serão desativados', gone.length], ['error', 'Com erro (ignoradas)', cnt('error')]];
+    $('#preview').innerHTML = `<div class="card"><h2>2. Confira antes de gravar</h2>
+      <div class="stat-row tight">${stats.map(([k, l, v]) => `<button class="stat ${filter === k ? 'active' : ''} ${k === 'deactivate' && v ? 'danger' : ''}" data-f="${k}"><span class="small muted">${l}</span><b>${v}</b></button>`).join('')}</div>
+      ${result.selfMissing ? '<div class="alert warn" style="margin-top:12px"><b>Você não está na planilha.</b> O seu usuário continua ativo, mas confira se o arquivo tem mesmo todos os funcionários.</div>' : ''}
+      ${cnt('error') ? '<div class="alert warn" style="margin-top:12px">Linhas com erro não são gravadas. Corrija a planilha e envie de novo para incluir essas pessoas.</div>' : ''}
+      <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th class="num">Linha</th><th>Situação</th><th>Funcionário</th><th>O que muda</th></tr></thead><tbody>
+      ${shown.slice(0, 500).map((r) => `<tr><td class="num muted">${r.line ?? '—'}</td><td><span class="pill ${KIND[r.status][0]}">${KIND[r.status][1]}</span></td>
+        <td><b>${esc(r.name || '—')}</b><div class="small muted">${esc(r.email || '—')}</div></td><td>${whatChanges(r)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">Ninguém nesta situação.</td></tr>'}
+      </tbody></table></div>
+      ${shown.length > 500 ? `<div class="table-foot"><span>Mostrando 500 de ${shown.length}</span></div>` : ''}
+      ${gone.length ? `<label class="confirm-off"><input type="checkbox" id="ok-off"><span><b>Confirmo a desativação de ${gone.length} funcionário(s) que não estão na planilha.</b><br>
+        <span class="small">${esc(gone.slice(0, 8).map((u) => u.name).join(', '))}${gone.length > 8 ? ` e mais ${gone.length - 8}` : ''}. Perdem o acesso na hora e deixam de contar nos resultados da empresa; o histórico fica guardado.${goneManagers.length ? ` <b>Gestores do RH nesta lista: ${esc(goneManagers.map((u) => u.name).join(', '))}.</b>` : ''}</span></span></label>` : ''}
+      <div class="row" style="margin-top:16px"><button class="btn primary" id="do-import" ${total && !gone.length ? '' : 'disabled'}>${total ? `Gravar ${total} alteração(ões)` : 'Nada para alterar'}</button></div></div>`;
+    $$('[data-f]').forEach((b) => (b.onclick = () => {
+      const ok = $('#ok-off')?.checked;
+      filter = b.dataset.f; drawPreview();
+      if (ok) { $('#ok-off').checked = true; $('#do-import').disabled = false; }
+    }));
+    $('#ok-off')?.addEventListener('change', (e) => { $('#do-import').disabled = !e.target.checked; });
+    $('#do-import').onclick = async () => {
+      const btn = $('#do-import'); btn.disabled = true; btn.textContent = 'Gravando…';
+      try {
+        const r = await api('/api/users/import', { method: 'POST', body: { rows: records, commit: true, expectDeactivate: gone.length } });
+        const n = (s) => r.rows.filter((x) => x.status === s).length;
+        $('#preview').innerHTML = `<div class="card"><div class="alert info"><b>Cadastro atualizado.</b> ${n('new')} novo(s), ${n('updated')} atualizado(s), ${n('reactivated')} reativado(s) e ${r.deactivate.length} desativado(s).</div>
+          ${r.passwords.length ? `<h2 style="margin:20px 0 10px">Senhas provisórias dos novos funcionários</h2><div class="alert warn" style="margin-bottom:12px">${PW_NOTE}</div>${passwordsTable(r.passwords)}` : ''}
+          <div class="row" style="margin-top:14px">${r.passwords.length ? `<button class="btn primary" id="pw-dl">${icon('baixar', 16)} Baixar senhas (.csv)</button>` : ''}<a class="btn" href="#/cadastro">Ver funcionários</a></div></div>`;
+        $('#pw-dl')?.addEventListener('click', () => downloadPasswords(r.passwords));
+        records = null; fi.reset(); $('#cols').innerHTML = '';
+        refreshMe();
+      } catch (e) { toast(e.message, true); if (S.me) drawPreview(); }
     };
-    const pick = (f) => {
-      el.innerHTML = `<div class="file-chip"><span>📊</span><div style="flex:1;min-width:0"><b style="word-break:break-all">${esc(f.name)}</b><div class="small muted">${(f.size / 1024).toFixed(0)} KB</div></div><button type="button" class="btn sm" data-rm>Trocar arquivo</button></div>`;
-      $('[data-rm]', el).onclick = () => { render(); $('#cols').innerHTML = ''; $('#preview').innerHTML = ''; };
-      handle(f);
-    };
-    render();
-    return { reset: render };
-  })();
+  };
+
+  const handle = async (file) => {
+    $('#preview').innerHTML = '<div class="card loading">Lendo planilha…</div>';
+    try {
+      const rows = await readSheet(file);
+      const cols = mapColumns(rows, PEOPLE_FIELDS, 2);
+      if (!cols) throw new Error('Não encontrei a linha de cabeçalho. A primeira linha precisa ter as colunas Nome, E-mail, Cargo, Gestor e Time.');
+      $('#cols').innerHTML = `<div class="label" style="margin-bottom:6px">Colunas reconhecidas</div><div class="chips">${Object.entries(PERSON_FIELDS).map(([k, l]) => cols.map[k] != null ? `<span class="chip">✓ ${l}: <b>${esc(rows[cols.headerRow][cols.map[k]])}</b></span>` : `<span class="chip miss">${l}: não encontrada${k === 'name' || k === 'email' ? '' : ', não será alterada'}</span>`).join('')}</div>`;
+      const missing = ['name', 'email'].filter((f) => cols.map[f] == null);
+      if (missing.length) throw new Error('Coluna obrigatória não encontrada: ' + missing.map((f) => PERSON_FIELDS[f]).join(', ') + '.');
+      records = toRecords(rows, cols).filter((r) => Object.entries(r).some(([k, v]) => k !== 'line' && String(v).trim()));
+      if (!records.length) throw new Error('A planilha não tem linhas de dados.');
+      result = await api('/api/users/import', { method: 'POST', body: { rows: records, commit: false } });
+      filter = 'all';
+      drawPreview();
+    } catch (e) { const p = $('#preview'); if (p) p.innerHTML = `<div class="card"><div class="alert bad">${esc(e.message)}</div></div>`; }
+  };
+  const fi = sheetInput(handle);
 }
 
 boot();

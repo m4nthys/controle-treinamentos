@@ -1,5 +1,7 @@
 // Código compartilhado entre o servidor (Node) e o modo demonstração (navegador):
 // regras de pontuação, gerador de PDF de exemplo e dados de exemplo.
+// (regras de pessoas, perfis e senhas ficam em people.js)
+import { ADMIN_EMAIL, countsForCompany } from './people.js';
 
 // ---------- Regras ----------
 // Horas aprovadas contam até o máximo da categoria; o mínimo indica a meta.
@@ -72,7 +74,8 @@ export const dupKey = (userId, name, date) => `${userId}|${norm(name)}|${date ||
 // rows: [{ line, email, employee, category, course, institution, hours, date }]
 // existing: Set de dupKey() dos treinamentos já cadastrados (não recusados).
 export function resolveImportRows(rows, { users, cats, existing }) {
-  const emps = users.filter((u) => u.role === 'employee');
+  const emps = users.filter(countsForCompany);
+  const inactive = users.filter((u) => !u.active);
   const byEmail = new Map(emps.map((u) => [norm(u.email), u]));
   const byName = new Map(emps.map((u) => [norm(u.name), u]));
   const seen = new Set();
@@ -80,7 +83,9 @@ export function resolveImportRows(rows, { users, cats, existing }) {
     const out = { line: r.line, course: String(r.course ?? '').trim(), institution: String(r.institution ?? '').trim() || null, raw: r };
     const errors = [];
     const u = (r.email && byEmail.get(norm(r.email))) || (r.employee && byName.get(norm(r.employee)));
-    if (u) { out.userId = u.id; out.userName = u.name; } else errors.push(r.email || r.employee ? `Funcionário não encontrado: ${r.email || r.employee}` : 'Funcionário não informado');
+    const gone = !u && inactive.find((x) => (r.email ? norm(x.email) === norm(r.email) : norm(x.name) === norm(r.employee)));
+    if (u) { out.userId = u.id; out.userName = u.name; } else if (gone) errors.push(`Funcionário desativado: ${gone.name}`);
+    else errors.push(r.email || r.employee ? `Funcionário não encontrado: ${r.email || r.employee}` : 'Funcionário não informado');
     const cat = mapCategory(r.category, cats);
     if (cat) {
       const c = cats.find((x) => x.id === cat.id);
@@ -183,9 +188,16 @@ export function buildSeed() {
 
   const categories = CATEGORIES.map((c) => ({ ...c }));
 
+  const person = (id, name, email, job_title, manager, team, extra = {}) => ({ id, name, email, job_title, manager, team, role: 'employee', active: 1, deactivated_at: null, must_change: 0, ...extra });
+  const HR = 'Recursos Humanos', DIRECTOR = 'Marcelo Duarte';
   const users = [
-    { id: 1, name: 'Carla Mendes', email: 'carla.mendes@marlabs.com', role: 'hr', area: 'Recursos Humanos' },
-    { id: 2, name: 'Paulo Henrique', email: 'paulo.henrique@marlabs.com', role: 'hr', area: 'Recursos Humanos' },
+    // RH: 3 gestores do sistema + 2 pessoas sem acesso de gestão. Todos têm meta de treinamentos.
+    person(1, 'Carla Mendes', 'carla.mendes@marlabs.com', 'Coordenação de RH', DIRECTOR, HR, { role: 'manager' }),
+    person(2, 'Paulo Henrique', 'paulo.henrique@marlabs.com', 'Analista de RH Sênior', 'Carla Mendes', HR, { role: 'manager' }),
+    person(3, 'Renata Dias', 'renata.dias@marlabs.com', 'Analista de RH Pleno', 'Carla Mendes', HR, { role: 'manager' }),
+    person(4, 'Igor Castro', 'igor.castro@marlabs.com', 'Assistente de RH', 'Carla Mendes', HR),
+    person(5, 'Beatriz Farias', 'beatriz.farias@marlabs.com', 'Analista de Recrutamento', 'Carla Mendes', HR, { must_change: 1 }),
+    person(9, 'Admin geral', ADMIN_EMAIL, null, null, null, { role: 'admin' }),
   ];
   const emps = [
     'Ana Souza', 'Bruno Lima', 'Camila Rocha', 'Daniel Alves', 'Eduarda Martins', 'Felipe Costa',
@@ -194,12 +206,19 @@ export function buildSeed() {
     'Vanessa Pires', 'Lucas Carvalho',
   ];
   const areas = ['Engenharia', 'QA', 'Dados', 'Produto', 'Infraestrutura'];
+  const leads = {}; // a primeira pessoa de cada time é a gestora dele
   const slug = (n) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(' ').filter((p) => p.length > 2 || p === 'joao').slice(0, 2).join('.');
   const empIds = emps.map((n, i) => {
     const id = 10 + i;
-    users.push({ id, name: n, email: `${slug(n)}@marlabs.com`, role: 'employee', area: pick(areas) });
+    const team = pick(areas), lead = leads[team];
+    if (!lead) leads[team] = n;
+    users.push(person(id, n, `${slug(n)}@marlabs.com`, lead ? `Analista de ${team} ${['Júnior', 'Pleno', 'Sênior'][i % 3]}` : `Coordenação de ${team}`, lead || DIRECTOR, team));
     return id;
   });
+  // exemplo de desligamento: o histórico fica guardado, mas não conta nos resultados
+  const GONE = 28;
+  users.push(person(GONE, 'Otávio Reis', 'otavio.reis@marlabs.com', 'Analista de Dados Pleno', leads.Dados, 'Dados', { active: 0, deactivated_at: '2026-10-30T18:00:00' }));
+  const nameOf = (id) => users.find((u) => u.id === id).name;
 
   const trainings = [];
   // os dados de exemplo ainda usam os ids antigos (5 e 6); aqui são unidos às categorias atuais
@@ -210,11 +229,12 @@ export function buildSeed() {
   });
 
   const addEmp = (uid, cat, name, inst, hours, date, status, extra = {}) => {
-    const reviewer = status === 'pending' ? null : pick([1, 2]);
+    let reviewer = status === 'pending' ? null : pick([1, 2]);
+    if (reviewer === uid) reviewer = 3;
     push({
       user_id: uid, category_id: cat, name, institution: inst, description: extra.desc || null, hours, completion_date: date,
       status, rejection_reason: extra.reason || null, source: 'employee',
-      seedCert: { userName: emps[uid - 10], course: name, hours, date },
+      seedCert: { userName: nameOf(uid), course: name, hours, date },
       cert_name: `certificado-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}.pdf`, cert_type: 'application/pdf',
       created_by: uid, created_at: extra.created || `${date}T10:00:00`,
       reviewed_by: reviewer, reviewed_at: reviewer ? `${date}T16:00:00` : null,
@@ -306,6 +326,22 @@ export function buildSeed() {
     addEmp(uid, 2, 'Inglês intensivo - semestre', 'Wizard', 28 + k * 3, d.replace(/-(\d\d)-/, (m, mm) => `-${String(Math.min(11, Number(mm) + 2)).padStart(2, '0')}-`), 'approved');
     addEmp(uid, 4, 'Integração e processos Marlabs', 'Marlabs', 3, d, 'approved');
   });
+
+  // Equipe do RH: mesmo processo dos demais (envio, aprovação e meta anual)
+  for (const uid of [1, 2, 3, 4, 5, GONE]) {
+    addHr(uid, 4, 'Merit Hugs Agosto 26', 'Marlabs', 1, '2026-08-21', 'rh-merit-hugs-ago-26');
+    addHr(uid, 4, 'Código de Ética e Conduta Marlabs', 'Marlabs', 1, '2026-03-03', 'rh-codigo-etica-26');
+  }
+  addEmp(1, 1, 'Gestão de Pessoas', 'FGV Online', 40, '2026-05-15', 'approved');
+  addEmp(1, 2, 'Inglês para Negócios', 'Open English', 30, '2026-09-18', 'approved');
+  addEmp(1, 1, 'People Analytics', 'Coursera', 12, '2026-12-02', 'pending');
+  addEmp(2, 1, 'Legislação Trabalhista', 'Sebrae', 16, '2026-04-10', 'approved');
+  addEmp(2, 2, 'Conversação em Inglês', 'EF English Live', 10, '2026-07-22', 'approved');
+  addEmp(3, 1, 'Feedback e Liderança', 'FGV Online', 6, '2026-06-09', 'approved');
+  addEmp(4, 1, 'Power BI Avançado', 'DIO', 14, '2026-08-14', 'approved');
+  addEmp(4, 2, 'Aulas de Inglês - módulo intermediário', 'Wizard', 20, '2026-10-20', 'pending');
+  addEmp(GONE, 1, 'Python para Dados', 'Coursera', 60, '2026-06-25', 'approved');
+  addEmp(GONE, 2, 'Inglês intensivo - semestre', 'Wizard', 35, '2026-07-30', 'approved');
 
   return { categories, users, trainings, settings: { annual_goal: DEFAULT_ANNUAL_GOAL } };
 }
