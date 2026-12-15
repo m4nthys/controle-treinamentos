@@ -1,0 +1,13 @@
+# Publica a demo (pasta public/) no GitLab Pages a cada push na main.
+# O app roda em modo demonstração: a API é simulada no navegador (public/mock-api.js).
+pages:
+  stage: deploy
+  image: busybox:latest
+  script:
+    - echo "Publicando public/ no GitLab Pages"
+  pages: true
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
