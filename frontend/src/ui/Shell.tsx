@@ -36,9 +36,7 @@ export function Shell({
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          <span className="brand-logo">
-            <Icon name="marca" size={20} />
-          </span>
+          <img className="brand-logo" src="/brand/simbolo.png" alt="Marlabs" width={22} height={32} />
           Treinamentos
         </div>
         <nav className="nav" ref={nav}>
