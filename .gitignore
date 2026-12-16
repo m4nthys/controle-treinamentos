@@ -15,4 +15,6 @@ backend/.dev/
 *.jpeg
 *.jpg
 *.png
+# imagens da marca usadas pelo protótipo
+!prototipo/public/brand/*.png
 .claude/settings.local.json

@@ -166,8 +166,8 @@ async function enter(me) {
 }
 
 function renderLogin() {
-  $('#app').innerHTML = `<div class="login"><div class="card">
-    <div class="login-top"><h1>Controle de Treinamentos</h1>${themeButton()}</div>
+  $('#app').innerHTML = `<div class="login light"><div class="card"><img class="login-logo" src="brand/logo.png" alt="Marlabs" width="220" height="58">
+    <h1>Controle de Treinamentos</h1>
     <p class="muted" style="margin:0 0 20px">Entre com o seu e-mail corporativo.</p>
     <form id="login" novalidate>
       <div class="field"><label for="l-email">E-mail</label><input type="email" id="l-email" autocomplete="username" autofocus></div>
@@ -208,7 +208,7 @@ async function submitPassword() {
 }
 
 function renderFirstAccess() {
-  $('#app').innerHTML = `<div class="login"><div class="card">
+  $('#app').innerHTML = `<div class="login light"><div class="card"><img class="login-logo" src="brand/logo.png" alt="Marlabs" width="220" height="58">
     <h1>Crie a sua senha</h1>
     <p class="muted" style="margin:0 0 20px">Olá, ${esc(S.me.name.split(' ')[0])}. A senha que você recebeu é provisória: escolha uma nova para continuar.</p>
     <form id="first" novalidate>${passwordFields(true)}
@@ -264,7 +264,7 @@ function navGroups() {
 function renderShell(active) {
   if (!$('.shell')) {
     $('#app').innerHTML = `<div class="shell"><aside class="side">
-      <div class="brand"><span class="logo"><svg width="20" height="20" viewBox="0 0 32 32"><path d="M4 12l12-6 12 6-12 6z M9 15v6c0 2 3.5 4 7 4s7-2 7-4v-6" fill="none" stroke="white" stroke-width="2.4" stroke-linejoin="round"/></svg></span>Treinamentos</div>
+      <div class="brand"><img class="logo" src="brand/simbolo.png" alt="Marlabs" width="22" height="32">Treinamentos</div>
       <nav class="nav"></nav>
       <div class="who"></div></aside><main class="main" id="main"></main></div>`;
   }
