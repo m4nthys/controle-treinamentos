@@ -25,10 +25,10 @@ Abra http://localhost:3333 e entre com uma das contas de exemplo mostradas na te
 Para uso real: `npm run reset:vazio`, entre como admin, importe a planilha de funcionários e defina os
 gestores do RH. A base de exemplo tem senha conhecida e não deve ser usada com dados reais.
 
-## Demo online (GitLab Pages)
+## Demo online (GitHub Pages e GitLab Pages)
 
-A pasta `public/` é publicada automaticamente no GitLab Pages a cada push na `main`
-(job `pages` em `.gitlab-ci.yml`, na raiz). Sem o servidor, o app entra em
+A pasta `public/` é publicada automaticamente a cada push na `main`: no GitHub Pages
+(`.github/workflows/pages.yml`) e no GitLab Pages (job `pages` em `.gitlab-ci.yml`, na raiz). Sem o servidor, o app entra em
 **modo demonstração**: a mesma API roda simulada no navegador (`public/mock-api.js`),
 com os mesmos dados de exemplo, e tudo o que é feito fica salvo apenas no navegador de
 quem acessa. Há um botão "Restaurar dados de exemplo" na tela de entrada.

@@ -8,7 +8,7 @@ Sistema para os funcionários enviarem certificados e o RH aprovar e acompanhar 
 | [`backend/`](backend) | API em Python (FastAPI) com PostgreSQL |
 | [`frontend/`](frontend) | Telas em React e TypeScript |
 | [`docs/deploy-aws.md`](docs/deploy-aws.md) | Implantação: S3 para o site, ECS Fargate para a API |
-| [`prototipo/`](prototipo) | Protótipo aprovado, que continua publicado como demo no GitLab Pages |
+| [`prototipo/`](prototipo) | Protótipo aprovado, que continua publicado como demo no GitHub Pages e no GitLab Pages |
 | [`exemplos/`](exemplos) | Planilhas de exemplo para as importações |
 
 As regras de negócio e os perfis de acesso estão descritos em [`prototipo/README.md`](prototipo/README.md)
