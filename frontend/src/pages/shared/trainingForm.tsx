@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useCategories } from '../../api/hooks';
 import type { Training } from '../../api/types';
-import { formatHours, ruleText, todayInput } from '../../lib/format';
+import { decimalText, ruleText, todayInput } from '../../lib/format';
 import { CategoryTag, Choices, FieldGroup, FileDrop, TextAreaField, TextField, Two, useFeedback } from '../../ui';
 
 const MAX_FILE = 10 * 1024 * 1024;
@@ -32,7 +32,7 @@ export const draftFrom = (t: Training): TrainingDraft => ({
   name: t.name,
   institution: t.institution ?? '',
   description: t.description ?? '',
-  hours: formatHours(t.hours),
+  hours: decimalText(String(t.hours)),
   completion_date: t.completion_date ?? '',
   file: null,
 });
@@ -97,8 +97,9 @@ export function TrainingFields({
           required
           inputMode="decimal"
           placeholder="Ex.: 1,5"
+          maxLength={7}
           value={draft.hours}
-          onChange={set('hours')}
+          onChange={(hours) => set('hours')(decimalText(hours))}
         />
         <TextField
           label={byHr ? 'Data de realização' : 'Data de conclusão'}

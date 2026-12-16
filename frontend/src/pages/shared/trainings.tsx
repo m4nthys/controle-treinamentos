@@ -272,13 +272,14 @@ function RejectModal({ ids, onDone, onClose }: { ids: number[]; onDone?: () => v
           label="Justificativa"
           hint="será exibida ao funcionário"
           required
+          maxLength={2000}
           placeholder="Ex.: Certificado sem carga horária. Reenvie um comprovante com as horas."
           value={reason}
           onChange={setReason}
         />
         <Row>
           {REASONS.map((r) => (
-            <Button key={r} small onClick={() => setReason((text) => `${text} ${r}.`.trim())}>
+            <Button key={r} small onClick={() => setReason((text) => `${text} ${r}.`.trim().slice(0, 2000))}>
               {r}
             </Button>
           ))}

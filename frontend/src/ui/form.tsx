@@ -135,15 +135,18 @@ export function NumberInput({
   value,
   onChange,
   placeholder,
+  maxLength,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  maxLength?: number;
 }) {
   return (
     <input
       className="input narrow"
+      maxLength={maxLength}
       inputMode="decimal"
       aria-label={label}
       placeholder={placeholder}

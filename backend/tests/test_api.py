@@ -292,3 +292,43 @@ def test_s3_storage(monkeypatch):
         assert b"".join(storage.read("a.pdf")) == b"conteudo"
         storage.delete("a.pdf")
         assert storage.read("a.pdf") is None
+
+
+# ---------- limites dos campos ----------
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"name": "n" * 500, "institution": "i" * 500, "description": "d" * 5000},
+        {"name": "a\x00b", "institution": "a\x00b", "description": "a\x00b"},
+    ],
+)
+def test_oversized_text_is_saved_within_the_limit(employee, change):
+    files = {"file": ("a" * 300 + ".pdf", *PDF[1:])}
+    new_id = ok(employee.post("/api/trainings", data=FORM | change, files=files))["id"]
+    item = next(t for t in ok(employee.get("/api/trainings")) if t["id"] == new_id)
+    assert len(item["name"]) <= 200 and len(item["institution"]) <= 200 and len(item["description"]) <= 2000
+    assert len(item["cert_name"]) <= 200 and "\x00" not in item["name"] + item["description"]
+
+
+def test_line_breaks_count_once(employee):
+    text = "a\r\n" * 999 + "ab"  # 2000 caracteres na tela
+    new_id = ok(employee.post("/api/trainings", data=FORM | {"description": text}, files={"file": PDF}))["id"]
+    item = next(t for t in ok(employee.get("/api/trainings")) if t["id"] == new_id)
+    assert item["description"] == text.replace("\r\n", "\n")
+
+
+@pytest.mark.parametrize("hours", ["0", "0,001", "1000,01", "1" * 40])
+def test_hours_out_of_range(employee, hours):
+    fails(employee.post("/api/trainings", data=FORM | {"hours": hours}, files={"file": PDF}), 400, "horas")
+
+
+def test_other_limits(anonymous, manager):
+    fails(manager.put("/api/settings", json={"annual_goal": "9" * 40}), 400, "Meta anual")
+    fails(manager.put("/api/categories/1", json={"max_hours": "9" * 40}), 400, "Valores")
+    long_email = "a" * 200 + "@marlabs.com"
+    fails(manager.post("/api/users", json={"name": "X", "email": long_email}), 400, "E-mail muito longo")
+    rows = [{"line": 2, "name": "X", "email": long_email}]
+    checked = ok(manager.post("/api/users/import", json={"rows": rows}))
+    assert "E-mail muito longo" in checked["rows"][0]["message"]
+    for email in (long_email, "\u0130" * 160, "a\x00@marlabs.com"):
+        fails(anonymous.post("/api/auth/login", json={"email": email, "password": "x"}), 401)

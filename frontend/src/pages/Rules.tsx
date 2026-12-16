@@ -50,7 +50,7 @@ function AnnualGoal({ goal }: { goal: number }) {
     <Card title="Meta anual por funcionário">
       <Stack>
         <Row>
-          <NumberInput label="Meta anual em MDUs" value={value} onChange={setValue} />
+          <NumberInput label="Meta anual em MDUs" maxLength={8} value={value} onChange={setValue} />
           <Soft>MDUs por ano</Soft>
           <Button small variant="primary" disabled={busy} onClick={save}>
             Salvar
@@ -101,6 +101,7 @@ function CategoryRules({ categories }: { categories: Category[] }) {
               <NumberInput
                 label={`Mínimo de ${c.name}`}
                 placeholder="sem mínimo"
+                maxLength={8}
                 value={draft(c).min}
                 onChange={(min) => edit(c, { min })}
               />
@@ -112,6 +113,7 @@ function CategoryRules({ categories }: { categories: Category[] }) {
               <NumberInput
                 label={`Máximo de ${c.name}`}
                 placeholder="sem máximo"
+                maxLength={8}
                 value={draft(c).max}
                 onChange={(max) => edit(c, { max })}
               />

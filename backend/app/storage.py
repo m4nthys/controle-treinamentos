@@ -100,4 +100,4 @@ def read_certificate(file: UploadFile | None) -> Certificate | None:
     if not detected:
         raise bad_request("Formato de arquivo não aceito. Envie PDF, JPG ou PNG.")
     content_type, ext = detected
-    return Certificate(uuid.uuid4().hex + ext, file.filename[-200:], content_type, data)
+    return Certificate(uuid.uuid4().hex + ext, file.filename.replace("\x00", "")[-200:], content_type, data)

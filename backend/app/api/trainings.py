@@ -14,7 +14,7 @@ from ..deps import Db, Files, Manager, Me, require_manager
 from ..errors import bad_request, forbidden, not_found
 from ..models import Category, Training, User
 from ..rules.people import is_manager
-from ..rules.text import InvalidDate, clean, parse_date, parse_hours
+from ..rules.text import InvalidDate, clean, clean_long, parse_date, parse_hours
 from ..rules.trainings import duplicate_key, resolve_trainings_import
 from ..storage import Certificate, read_certificate
 from .categories import all_categories
@@ -82,7 +82,7 @@ def training_values(db: Session, form: TrainingForm, *, need_institution: bool) 
         raise bad_request("Informe a instituição ou plataforma.")
     hours = parse_hours(form.hours)
     if hours is None:
-        raise bad_request("Quantidade de horas inválida.")
+        raise bad_request("Quantidade de horas inválida. Use um valor entre 0,01 e 1000.")
     try:
         completed = parse_date(form.completion_date)
     except InvalidDate as e:
@@ -91,7 +91,7 @@ def training_values(db: Session, form: TrainingForm, *, need_institution: bool) 
         "category_id": form.category_id,
         "name": name,
         "institution": institution or None,
-        "description": form.description.strip()[:2000] or None,
+        "description": clean_long(form.description) or None,
         "hours": hours,
         "completion_date": completed,
         "cycle_date": completed or today(),
@@ -236,7 +236,7 @@ def approve(body: TrainingIds, me: Manager, db: Db):
 
 @router.post("/reject")
 def reject(body: Rejection, me: Manager, db: Db):
-    reason = body.reason.strip()[:2000]
+    reason = clean_long(body.reason)
     if len(reason) < 5:
         raise bad_request("A justificativa é obrigatória (mín. 5 caracteres).")
     return {"rejected": review(db, me, body.ids, status="rejected", rejection_reason=reason)}

@@ -7,6 +7,16 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtH = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+// Campo de horas: só números e uma vírgula com até 2 casas ("1,5"). O ponto vira vírgula.
+const decimalText = (text) => {
+  const digits = text.replace(/[^\d.,]/g, '');
+  const [whole, ...decimals] = (digits.includes(',') ? digits.replaceAll('.', '') : digits).split(/[.,]/);
+  return decimals.length ? `${whole},${decimals.join('').slice(0, 2)}` : whole;
+};
+const wireHours = () => $('#hours').addEventListener('input', (e) => {
+  const text = decimalText(e.target.value);
+  if (text !== e.target.value) e.target.value = text;
+});
 const fmtD = (d) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '—');
 const fmtDT = (d) => (d ? `${fmtD(d)} ${d.slice(11, 16)}` : '—');
 const initials = (n) => n.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
@@ -502,7 +512,7 @@ async function vSubmit(main) {
     <div class="field"><label for="inst"><span class="req">*</span> Qual o nome da instituição de ensino ou plataforma em que você realizou o curso?</label><input type="text" id="inst" maxlength="200" value="${esc(pf?.institution || '')}"></div>
     <div class="field"><label for="desc">Descrição</label><textarea id="desc" maxlength="2000">${esc(pf?.description || '')}</textarea></div>
     <div class="two">
-      <div class="field"><label for="hours"><span class="req">*</span> Quantidade de horas</label><input type="text" id="hours" inputmode="decimal" placeholder="Ex.: 1,5" value="${pf ? fmtH(pf.hours) : ''}"></div>
+      <div class="field"><label for="hours"><span class="req">*</span> Quantidade de horas</label><input type="text" id="hours" inputmode="decimal" placeholder="Ex.: 1,5" value="${pf ? decimalText(String(pf.hours)) : ''}"></div>
       <div class="field"><label for="date">Data de conclusão</label><input type="date" id="date" max="${new Date().toISOString().slice(0, 10)}" value="${pf?.completion_date || ''}"></div>
     </div>
     <div class="field"><span class="label"><span class="req">*</span> Certificado</span><div id="file"></div></div>
@@ -520,6 +530,7 @@ async function vSubmit(main) {
     ${S.cats.map((c) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap">${gem(c.color)}<span style="flex:1">${esc(c.name)}</span><span class="small muted nowrap">${ruleText(c)}</span></div>`).join('')}
   </div></div>`;
   wireRadios(main);
+  wireHours();
   const fi = fileInput($('#file'), { required: true });
   $('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -666,6 +677,7 @@ async function vLaunch(main, _parts, qs) {
     </div>
   </form>`;
   wireRadios(main);
+  wireHours();
   const fi = fileInput($('#file'), { required: false });
   const renderList = () => {
     const q = $('#p-q').value.toLowerCase();

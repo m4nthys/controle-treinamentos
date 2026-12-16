@@ -2,6 +2,13 @@ import type { Category, TrainingSource } from '../api/types';
 
 export const formatHours = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
+/** Deixa só números e uma vírgula com até 2 casas, para campos como "1,5". O ponto vira vírgula. */
+export function decimalText(text: string) {
+  const digits = text.replace(/[^\d.,]/g, '');
+  const [whole, ...decimals] = (digits.includes(',') ? digits.replaceAll('.', '') : digits).split(/[.,]/);
+  return decimals.length ? `${whole},${decimals.join('').slice(0, 2)}` : whole;
+}
+
 /** "2026-05-10" (data sem hora) → "10/05/2026" */
 export const formatDate = (date: string | null) => (date ? date.slice(0, 10).split('-').reverse().join('/') : '—');
 

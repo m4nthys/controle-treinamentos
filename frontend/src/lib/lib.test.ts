@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { toCsv } from './csv';
-import { cycleText, formatDate, formatHours, matches, ruleText, todayInput } from './format';
+import { cycleText, decimalText, formatDate, formatHours, matches, ruleText, todayInput } from './format';
 import { mapColumns, PEOPLE_FIELDS, readCsv, readSheet, toRecords, TRAINING_FIELDS, type SheetField } from './sheet';
 
 async function example(name: string, fields: SheetField[]) {
@@ -41,6 +41,22 @@ test('CSV gerado volta igual e não executa fórmulas no Excel', () => {
   const csv = toCsv(['Nome', 'Obs'], [['Ana "A"; Souza', '=1+1'], ['Bia', null]]);
   expect(csv).toBe('﻿Nome;Obs\r\n"Ana ""A""; Souza";\'=1+1\r\nBia;');
   expect(readCsv(csv)[1]).toEqual(['Ana "A"; Souza', "'=1+1"]);
+});
+
+test.each([
+  ['1,5', '1,5'],
+  ['1.5', '1,5'],
+  ['1,', '1,'],
+  ['40', '40'],
+  ['abc', ''],
+  ['8 horas', '8'],
+  ['-2', '2'],
+  ['1e3', '13'],
+  ['1,5,5', '1,55'],
+  ['1,255', '1,25'],
+  ['1.234,5', '1234,5'],
+])('campo de horas: "%s" vira "%s"', (typed, shown) => {
+  expect(decimalText(typed)).toBe(shown);
 });
 
 test('formatos em português', () => {

@@ -30,11 +30,12 @@ export function Login() {
   return (
     <EntryPage title="Controle de Treinamentos" subtitle="Entre com o seu e-mail corporativo.">
       <Form onSubmit={() => enter({ email, password })}>
-        <TextField label="E-mail" type="email" autoComplete="username" autoFocus value={email} onChange={setEmail} />
+        <TextField label="E-mail" type="email" maxLength={160} autoComplete="username" autoFocus value={email} onChange={setEmail} />
         <TextField
           label="Senha"
           type="password"
           autoComplete="current-password"
+          maxLength={200}
           value={password}
           onChange={setPassword}
         />
@@ -84,6 +85,7 @@ function usePasswordForm(currentLabel: string) {
         type="password"
         autoComplete="current-password"
         autoFocus
+        maxLength={200}
         value={current}
         onChange={setCurrent}
       />
@@ -91,6 +93,7 @@ function usePasswordForm(currentLabel: string) {
         label="Nova senha"
         hint="mínimo de 8 caracteres, com letras e números"
         type="password"
+        maxLength={200}
         autoComplete="new-password"
         value={next}
         onChange={setNext}
@@ -98,6 +101,7 @@ function usePasswordForm(currentLabel: string) {
       <TextField
         label="Repita a nova senha"
         type="password"
+        maxLength={200}
         autoComplete="new-password"
         value={repeated}
         onChange={setRepeated}

@@ -14,7 +14,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from ..models import User
-from .text import clean, clean_email, norm, valid_email
+from .text import MAX_EMAIL, clean, clean_email, norm, valid_email
 
 MAX_MANAGERS = 3
 MIN_PASSWORD = 8
@@ -85,6 +85,8 @@ def clean_person(data: dict[str, Any]) -> dict[str, Any]:
 def person_problem(person: dict[str, Any], users: Iterable[User], own_id: int | None = None) -> str | None:
     if not person["name"]:
         return "Informe o nome do funcionário."
+    if len(person["email"]) > MAX_EMAIL:
+        return f"E-mail muito longo (máx. {MAX_EMAIL} caracteres)."
     if not valid_email(person["email"]):
         return "Informe um e-mail válido."
     other = next((u for u in users if u.id != own_id and u.email == person["email"]), None)
@@ -129,6 +131,8 @@ def resolve_people_import(rows: list[dict[str, Any]], users: list[User], me: Use
             errors.append("Nome não informado")
         if not email:
             errors.append("E-mail não informado")
+        elif len(email) > MAX_EMAIL:
+            errors.append(f"E-mail muito longo (máx. {MAX_EMAIL} caracteres)")
         elif not valid_email(email):
             errors.append(f"E-mail inválido: {email}")
         elif email in line_of:

@@ -13,19 +13,29 @@ def norm(value: object) -> str:
     return " ".join(text.lower().split())
 
 
+MAX_EMAIL = 160
+
+
 def clean(value: object, limit: int = 160) -> str:
-    text = " ".join(str(value if value is not None else "").split())
+    # o PostgreSQL não aceita o caractere nulo em texto
+    text = " ".join(str(value if value is not None else "").replace("\x00", "").split())
     # o apóstrofo inicial é o que a exportação .csv põe antes de =, +, - e @
     text = re.sub(r"^'(?=[=+\-@])", "", text)
     return text[:limit].rstrip()
 
 
+def clean_long(value: str, limit: int = 2000) -> str:
+    """Texto de várias linhas: mantém as quebras, contadas como um caractere, como na tela."""
+    return value.replace("\x00", "").replace("\r\n", "\n").strip()[:limit]
+
+
 def clean_email(value: object) -> str:
-    return clean(value).lower()
+    # guarda um caractere além do máximo para valid_email recusar, em vez de cortar o endereço
+    return clean(value, 1000).lower()[: MAX_EMAIL + 1]
 
 
 def valid_email(value: str) -> bool:
-    return re.fullmatch(r"[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+", value) is not None
+    return len(value) <= MAX_EMAIL and re.fullmatch(r"[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+", value) is not None
 
 
 def parse_number(value: object) -> float | None:
@@ -41,7 +51,8 @@ def parse_number(value: object) -> float | None:
             return None
         value = match.group()
     number = Decimal(str(value))
-    if not number.is_finite():
+    # números enormes estouram o arredondamento e as colunas do banco
+    if not number.is_finite() or abs(number) >= 10**9:
         return None
     return float(number.quantize(Decimal("0.01"), ROUND_HALF_UP))
 
