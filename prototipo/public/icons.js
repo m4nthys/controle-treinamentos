@@ -13,6 +13,8 @@ const PATHS = {
   grafico: '<path d="M3.5 20.5h17"/><path d="M6.5 16.5v-4"/><path d="M12 16.5v-12"/><path d="M17.5 16.5v-8"/>',
   pessoas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1"/><path d="M16 4.7a3.5 3.5 0 0 1 0 6.6"/><path d="M18 14.3a5 5 0 0 1 3.5 4.7v1"/>',
   ajustes: '<path d="M3.5 7h9"/><path d="M17.5 7h3"/><circle cx="15" cy="7" r="2.5"/><path d="M3.5 17h3"/><path d="M11.5 17h9"/><circle cx="9" cy="17" r="2.5"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2"/><path d="M12 19.5v2"/><path d="m5.3 5.3 1.4 1.4"/><path d="m17.3 17.3 1.4 1.4"/><path d="M2.5 12h2"/><path d="M19.5 12h2"/><path d="m5.3 18.7 1.4-1.4"/><path d="m17.3 6.7 1.4-1.4"/>',
+  lua: '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>',
   chave: '<circle cx="8" cy="15" r="4.5"/><path d="m11.2 11.8 8.3-8.3"/><path d="m16 7 3 3"/>',
   sair: '<path d="M14 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h9"/><path d="M10 12h10.5"/><path d="m17 8.5 3.5 3.5-3.5 3.5"/>',
 };

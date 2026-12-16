@@ -88,6 +88,25 @@ const gem = (color) => `<svg class="gem" viewBox="0 0 32 32" aria-hidden="true">
   <polygon points="10,11 16,8 22,11 16,14" fill="#fff" opacity=".45"/></svg>`;
 const sourceLabel = (t) => (t.source !== 'hr' ? '' : String(t.batch_id || '').startsWith('import-') ? 'Importado por planilha' : 'Lançado pelo RH');
 
+// ---------- tema claro / escuro ----------
+// Começa pelo tema do sistema; a escolha no botão fica salva neste navegador.
+const THEME_KEY = 'tema';
+const isDark = () => document.documentElement.classList.contains('dark');
+const themeIcon = () => icon(isDark() ? 'sol' : 'lua', 16);
+const themeLabel = () => (isDark() ? 'Usar tema claro' : 'Usar tema escuro');
+const themeButton = () => `<button class="btn sm icon-only" type="button" data-theme title="${themeLabel()}" aria-label="${themeLabel()}">${themeIcon()}</button>`;
+const applyTheme = (dark) => document.documentElement.classList.toggle('dark', dark);
+applyTheme((localStorage.getItem(THEME_KEY) ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark');
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-theme]');
+  if (!btn) return;
+  applyTheme(!isDark());
+  localStorage.setItem(THEME_KEY, isDark() ? 'dark' : 'light');
+  btn.title = themeLabel();
+  btn.setAttribute('aria-label', themeLabel());
+  btn.innerHTML = themeIcon();
+});
+
 // ---------- regras / textos ----------
 function ruleText(c) {
   const min = c.min ?? c.min_hours, max = c.max ?? c.max_hours;
@@ -148,7 +167,7 @@ async function enter(me) {
 
 function renderLogin() {
   $('#app').innerHTML = `<div class="login"><div class="card">
-    <h1>Controle de Treinamentos</h1>
+    <div class="login-top"><h1>Controle de Treinamentos</h1>${themeButton()}</div>
     <p class="muted" style="margin:0 0 20px">Entre com o seu e-mail corporativo.</p>
     <form id="login" novalidate>
       <div class="field"><label for="l-email">E-mail</label><input type="email" id="l-email" autocomplete="username" autofocus></div>
@@ -256,8 +275,8 @@ function renderShell(active) {
   const current = $('.nav a.active');
   if (current) $('.nav').scrollLeft = current.offsetLeft - 60; // no celular o menu rola na horizontal
   $('.who').innerHTML = `<span class="role">${ROLES[S.me.role]}</span><b>${esc(S.me.name)}</b><span class="small">${esc(S.me.email)}</span>
-    <div class="who-actions"><button id="chpw">${icon('chave', 16)}Senha</button><button id="logout">${icon('sair', 16)}Sair</button></div>
-    ${S.demo ? '<div class="small" style="margin-top:8px;color:#8b95ad">Modo demonstração · dados salvos neste navegador</div>' : ''}`;
+    <div class="who-actions"><button class="btn sm" id="chpw">${icon('chave', 16)}Senha</button><button class="btn sm" id="logout">${icon('sair', 16)}Sair</button>${themeButton()}</div>
+    ${S.demo ? '<div class="small demo-note">Modo demonstração · dados salvos neste navegador</div>' : ''}`;
   $('#chpw').onclick = changePassword;
   $('#logout').onclick = logout;
 }
@@ -329,7 +348,7 @@ async function renderProgress(el, userId) {
     <div class="grid tiles">
       <div class="card tile span3"><div class="lbl">Meta anual ${p.year}</div>
         <div class="val">${fmtH(t.counted)}<small> / ${fmtH(t.goal)} MDUs</small><span class="goal-pct">${t.goalPct}%</span></div>
-        <div class="meter big"><span style="width:${t.goalPct}%;background:${t.metGoal ? 'var(--good)' : 'var(--primary)'}"></span></div>
+        <div class="meter big"><span style="width:${t.goalPct}%;background:${t.metGoal ? 'var(--success)' : 'var(--data)'}"></span></div>
         <div class="row" style="margin-top:10px">${goalStatusText(t)}</div>
         <div class="sub" style="margin-top:8px">${cycleText(p.year)}</div>
         ${t.approved > t.counted ? `<div class="sub">${fmtH(t.approved)} MDUs aprovados, mas ${fmtH(t.approved - t.counted)} ficaram acima do máximo das categorias e não contam para a meta.</div>` : ''}</div>
@@ -337,7 +356,7 @@ async function renderProgress(el, userId) {
         <div class="sub">Contam após aprovação</div></div>
     </div>
     <div class="section"><div class="row" style="margin-bottom:12px"><h2 style="margin:0">Progresso por categoria</h2><span class="spacer"></span>
-      <span class="legend"><span class="row"><span style="width:2px;height:12px;background:#1c2333;display:inline-block"></span> mínimo</span><span class="row"><span style="width:18px;height:8px;border-radius:4px;background:#9aa4b8;opacity:.5;display:inline-block"></span> em análise</span></span></div>
+      <span class="legend"><span class="row"><span class="legend-mark"></span> mínimo</span><span class="row"><span class="legend-pend"></span> em análise</span></span></div>
       <div class="grid cats">${p.categories.map(catCard).join('')}</div></div>`;
   return p;
 }
@@ -382,7 +401,7 @@ function showDetail(t) {
       <dt>Data de conclusão</dt><dd>${fmtD(t.completion_date)}</dd>
       <dt>Origem</dt><dd>${t.source === 'hr' ? `${sourceLabel(t)} (${esc(t.creator_name || '')})` : 'Enviado pelo funcionário'} em ${fmtDT(t.created_at)}</dd>
       <dt>Status</dt><dd>${STATUS[t.status]} ${t.reviewer_name && t.source !== 'hr' ? `<span class="small muted">por ${esc(t.reviewer_name)} em ${fmtDT(t.reviewed_at)}</span>` : ''}</dd>
-      ${t.rejection_reason ? `<dt>Justificativa</dt><dd style="color:var(--bad)">${esc(t.rejection_reason)}</dd>` : ''}
+      ${t.rejection_reason ? `<dt>Justificativa</dt><dd class="danger-text">${esc(t.rejection_reason)}</dd>` : ''}
       <dt>Certificado</dt><dd>${t.has_cert ? `<a href="${fileUrl(t.id)}" target="_blank" rel="noopener">${esc(t.cert_name)}</a>` : '—'}</dd>
     </dl>`,
   });
@@ -527,7 +546,7 @@ async function vSubmit(main) {
       <li>A meta anual é de <b>${fmtH(S.goal)} MDUs</b>, respeitando o mínimo de cada categoria. A contagem zera todo 1º de janeiro.</li>
     </ol>
     <h2 style="margin-top:20px">Regras por categoria</h2>
-    ${S.cats.map((c) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap">${gem(c.color)}<span style="flex:1">${esc(c.name)}</span><span class="small muted nowrap">${ruleText(c)}</span></div>`).join('')}
+    ${S.cats.map((c) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:nowrap">${gem(c.color)}<span style="flex:1">${esc(c.name)}</span><span class="small muted nowrap">${ruleText(c)}</span></div>`).join('')}
   </div></div>`;
   wireRadios(main);
   wireHours();
@@ -749,7 +768,7 @@ async function vEmployees(main) {
       ${rows.map((e) => `<tr class="clickable" data-go="${e.id}"><td><div class="row" style="flex-wrap:nowrap"><span class="avatar">${initials(e.name)}</span><div><b>${esc(e.name)}</b><div class="small muted">${esc(e.team || '')}</div></div></div></td>
         ${e.categories.map((c) => `<td class="cell"><span class="cell-v ${c.status}" title="${esc(c.name)}: ${fmtH(c.approved)} aprovadas">${fmtH(c.approved)}</span></td>`).join('')}
         <td class="nowrap"><div class="row" style="flex-wrap:nowrap;gap:10px"><div><b>${fmtH(e.totals.counted)}</b><span class="muted"> / ${fmtH(e.totals.goal)}</span>
-          <div class="meter mini"><span style="width:${e.totals.goalPct}%;background:${e.totals.metGoal ? 'var(--good)' : 'var(--primary)'}"></span></div></div>
+          <div class="meter mini"><span style="width:${e.totals.goalPct}%;background:${e.totals.metGoal ? 'var(--success)' : 'var(--data)'}"></span></div></div>
           ${e.totals.metGoal ? '<span class="pill good">✓ Cumprida</span>' : `<span class="pill neutral">${e.totals.goalPct}%</span>`}</div></td>
         <td class="num">${e.totals.pending ? fmtH(e.totals.pending) : '<span class="muted">—</span>'}</td></tr>`).join('') || `<tr><td colspan="99" class="empty">Nenhum funcionário encontrado.</td></tr>`}
       </tbody></table></div>
@@ -850,7 +869,7 @@ async function vHrDashboard(main) {
     const buckets = [['0 a 24%', 0, 25], ['25 a 49%', 25, 50], ['50 a 74%', 50, 75], ['75 a 99%', 75, 100], ['100% ou mais', 100, Infinity]]
       .map(([label, lo, hi]) => ({ label, people: emps.filter((e) => { const p = (e.totals.counted / goal) * 100; return p >= lo && p < hi; }) }));
     const maxB = Math.max(1, ...buckets.map((b) => b.people.length));
-    const seq = ['#c5d0f5', '#9fb0ee', '#6f88e3', '#4a67d6', '#2f49b0']; // sequencial: um tom, claro → escuro
+    const seq = [30, 47, 64, 82, 100].map((p) => `color-mix(in srgb, var(--data) ${p}%, var(--track))`); // sequencial: um tom, fraco → forte
 
     // por categoria: média aprovada por funcionário e % abaixo do mínimo
     const cats = d.categories.map((c, i) => {
@@ -864,7 +883,7 @@ async function vHrDashboard(main) {
     $('#dash').innerHTML = `
       <div class="grid tiles">
         <div class="card tile"><div class="lbl">Meta anual cumprida</div><div class="val">${met.length}<small> de ${emps.length} funcionários</small></div>
-          <div class="meter"><span style="width:${(met.length / n) * 100}%;background:var(--good)"></span></div><div class="sub">${Math.round((met.length / n) * 100)}% da empresa</div></div>
+          <div class="meter"><span style="width:${(met.length / n) * 100}%;background:var(--success)"></span></div><div class="sub">${Math.round((met.length / n) * 100)}% da empresa</div></div>
         <div class="card tile"><div class="lbl">Média por funcionário</div><div class="val">${fmtH(avg)}<small> / ${fmtH(goal)} MDUs</small></div>
           <div class="meter"><span style="width:${avgPct}%"></span></div><div class="sub">${avgPct}% da meta individual</div></div>
         <div class="card tile"><div class="lbl">MDUs válidos na empresa</div><div class="val">${fmtH(total)}</div>
@@ -1061,14 +1080,15 @@ function personModal(u, users, done) {
   const pwProblem = u && resetPasswordProblem(S.me, u);
   const m = modal({
     title: u ? `Editar ${u.name}` : 'Novo funcionário',
+    wide: true,
     body: `<form id="person" novalidate>
-      <div class="field"><label for="u-name"><span class="req">*</span> Nome</label><input type="text" id="u-name" maxlength="160" value="${esc(u?.name || '')}"></div>
-      <div class="field"><label for="u-email"><span class="req">*</span> E-mail <span class="hint">(usado para entrar no sistema)</span></label><input type="email" id="u-email" maxlength="160" value="${esc(u?.email || '')}"></div>
+      <div class="two"><div class="field"><label for="u-name"><span class="req">*</span> Nome</label><input type="text" id="u-name" maxlength="160" value="${esc(u?.name || '')}"></div>
+      <div class="field"><label for="u-email"><span class="req">*</span> E-mail <span class="hint">(usado para entrar no sistema)</span></label><input type="email" id="u-email" maxlength="160" value="${esc(u?.email || '')}"></div></div>
       <div class="two"><div class="field"><label for="u-job">Cargo</label><input type="text" id="u-job" maxlength="160" value="${esc(u?.job_title || '')}"></div>
         <div class="field"><label for="u-team">Time</label><input type="text" id="u-team" maxlength="160" list="dl-team" value="${esc(u?.team || '')}"></div></div>
-      <div class="field"><label for="u-mgr">Gestor</label><input type="text" id="u-mgr" maxlength="160" list="dl-mgr" value="${esc(u?.manager || '')}"></div>
+      <div class="two"><div class="field"><label for="u-mgr">Gestor</label><input type="text" id="u-mgr" maxlength="160" list="dl-mgr" value="${esc(u?.manager || '')}"></div>
       <div class="field"><label for="u-role">Perfil de acesso</label><select id="u-role" ${admin && (!u || u.active) ? '' : 'disabled'}>${['employee', 'manager'].map((r) => `<option value="${r}" ${(u?.role || 'employee') === r ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>
-        <span class="hint">${admin ? `Gestores do RH veem as telas de gestão além da própria área. Máximo de ${MAX_MANAGERS} pessoas.` : 'Somente o admin geral altera o perfil de acesso.'}</span></div>
+        <span class="hint">${admin ? `Gestores do RH veem as telas de gestão além da própria área. Máximo de ${MAX_MANAGERS} pessoas.` : 'Somente o admin geral altera o perfil de acesso.'}</span></div></div>
       ${options('dl-team', users.map((x) => x.team))}${options('dl-mgr', [...users.map((x) => x.manager), ...users.filter((x) => x.active).map((x) => x.name)])}
       ${u ? `<div class="row pw-row"><span style="flex:1"><b>Senha</b><br><span class="small muted">${esc(pwProblem || 'Para quem esqueceu a senha ou ainda não entrou.')}</span></span><button class="btn sm" type="button" id="u-pw" ${pwProblem ? 'disabled' : ''}>${icon('chave', 15)} Gerar senha provisória</button></div>`
         : '<p class="muted small" style="margin:0">Ao salvar, o sistema gera uma senha provisória para você repassar. Ela é trocada no primeiro acesso.</p>'}
@@ -1097,7 +1117,7 @@ function personModal(u, users, done) {
 
 // Senhas provisórias só existem em texto nesta tela; depois, só gerando outras.
 const PW_NOTE = 'Estas senhas aparecem <b>só agora</b>. Repasse cada uma à própria pessoa, que cria a senha definitiva no primeiro acesso.';
-const passwordsTable = (list) => `<div class="table-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>Funcionário</th><th>Senha provisória</th></tr></thead><tbody>
+const passwordsTable = (list) => `<div class="table-wrap passwords"><table><thead><tr><th>Funcionário</th><th>Senha provisória</th></tr></thead><tbody>
   ${list.map((p) => `<tr><td><b>${esc(p.name)}</b><div class="small muted">${esc(p.email)}</div></td><td><code class="pw">${esc(p.password)}</code></td></tr>`).join('')}</tbody></table></div>`;
 const downloadPasswords = (list) => download('senhas-provisorias.csv', toCsv(['Nome', 'E-mail', 'Senha provisória'], list.map((p) => [p.name, p.email, p.password])));
 function passwordsModal(list) {
