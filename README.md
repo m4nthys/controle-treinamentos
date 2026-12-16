@@ -22,7 +22,9 @@ e valem para a nova versão.
 docker compose up --build
 ```
 
-Abra http://localhost:8080 e entre com uma das contas mostradas na tela.
+Abra http://localhost:8080. A tela de login não mostra contas: nos dados de exemplo, use a senha
+`treinamentos2026` com `admin@marlabs.com` (admin geral), `carla.mendes@marlabs.com` (gestor do RH) ou
+`ana.souza@marlabs.com` (funcionário).
 
 **Sem Docker**, para desenvolver. Requer [uv](https://docs.astral.sh/uv/) e Node.js 22.12+. O PostgreSQL já vem junto.
 

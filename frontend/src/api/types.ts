@@ -16,11 +16,6 @@ export interface Me {
   approvals: number;
 }
 
-export interface SampleAccess {
-  password: string;
-  accounts: { email: string; name: string; hint: string }[];
-}
-
 export interface Category {
   id: number;
   key: CategoryKey;

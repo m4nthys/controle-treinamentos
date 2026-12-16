@@ -7,7 +7,6 @@ import type {
   Overview,
   PersonSummary,
   Progress,
-  SampleAccess,
   Settings,
   Training,
   TrainingSource,
@@ -51,12 +50,6 @@ export function useMe(): Me {
   if (!me) throw new Error('useMe fora de uma tela que exige login');
   return me;
 }
-
-export const useSampleAccess = () =>
-  useQuery({
-    queryKey: ['sample'],
-    queryFn: () => api<{ sample: SampleAccess | null }>('/auth/info').then((r) => r.sample),
-  });
 
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: () => api<Category[]>('/categories') });
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<Settings>('/settings') });

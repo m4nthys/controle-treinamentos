@@ -18,12 +18,6 @@ from .storage import Storage
 
 SAMPLE_FLAG = "sample"  # marca, em settings, a base criada com estes dados
 SAMPLE_PASSWORD = "treinamentos2026"
-SAMPLE_ACCOUNTS = [
-    {"email": "admin@marlabs.com", "name": "Admin geral", "hint": "Gestão completa e definição dos gestores"},
-    {"email": "carla.mendes@marlabs.com", "name": "Carla Mendes", "hint": "Gestor do RH: a própria meta + gestão"},
-    {"email": "igor.castro@marlabs.com", "name": "Igor Castro", "hint": "Funcionário do RH sem acesso de gestão"},
-    {"email": "ana.souza@marlabs.com", "name": "Ana Souza", "hint": "Funcionário"},
-]
 DATA_FILE = Path(__file__).with_name("sample_data.json")
 
 

@@ -49,14 +49,12 @@ afterEach(() => {
 test('sem sessão, mostra o login e o erro que a API devolver', async () => {
   open({
     '/me': [401, { detail: 'Faça login.' }],
-    '/auth/info': [200, { sample: null }],
     '/auth/login': [401, { detail: 'E-mail ou senha incorretos.' }],
   });
   fireEvent.change(await screen.findByLabelText(/E-mail/), { target: { value: 'ana@x.com' } });
   fireEvent.change(screen.getByLabelText(/Senha/), { target: { value: 'errada' } });
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
   expect(await screen.findByText('E-mail ou senha incorretos.')).toBeTruthy();
-  expect(screen.queryByText('Contas de exemplo')).toBeNull();
 });
 
 test('senha provisória obriga a criar a própria senha', async () => {

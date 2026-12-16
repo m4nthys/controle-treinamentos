@@ -8,10 +8,9 @@ from sqlalchemy.orm import Session
 from ..clock import now
 from ..deps import Db, LoggedUser
 from ..errors import bad_request, check, forbidden
-from ..models import Setting, Training, User
+from ..models import Training, User
 from ..rules.people import is_manager, password_problem
 from ..rules.text import clean_email
-from ..sample_data import SAMPLE_ACCOUNTS, SAMPLE_FLAG, SAMPLE_PASSWORD
 from ..security import (
     clear_failures,
     end_all_sessions,
@@ -51,14 +50,6 @@ def me_view(db: Session, me: User) -> dict[str, Any]:
         "my_pending": count_pending(db, me.id),
         "approvals": count_pending(db) if is_manager(me) else 0,
     }
-
-
-@router.get("/auth/info")
-def auth_info(db: Db):
-    """Contas de exemplo para a tela de entrada. Só existem na base criada com dados de exemplo."""
-    if not db.get(Setting, SAMPLE_FLAG):
-        return {"sample": None}
-    return {"sample": {"password": SAMPLE_PASSWORD, "accounts": SAMPLE_ACCOUNTS}}
 
 
 @router.post("/auth/login")

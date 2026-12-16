@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { PersonSummary, SampleAccess } from '../api/types';
+import type { PersonSummary } from '../api/types';
 import { initials } from '../lib/format';
 
 const Avatar = ({ name }: { name: string }) => (
@@ -56,16 +56,3 @@ export function PeoplePicker({
     </div>
   );
 }
-
-/** Conta de exemplo na tela de entrada. */
-export const AccountButton = ({
-  account,
-  onClick,
-}: {
-  account: SampleAccess['accounts'][number];
-  onClick: () => void;
-}) => (
-  <button type="button" className="account" onClick={onClick}>
-    <Person name={account.name} detail={account.hint} />
-  </button>
-);

@@ -78,7 +78,7 @@ def test_management_is_restricted(employee, anonymous, path):
 
 
 def test_every_route_needs_login(app, anonymous):
-    open_routes = {"/api/auth/info", "/api/auth/login", "/api/auth/logout", "/api/health", "/api/health/ready"}
+    open_routes = {"/api/auth/login", "/api/auth/logout", "/api/health", "/api/health/ready"}
     paths = app.openapi()["paths"]
     assert open_routes < set(paths)
     for path, methods in paths.items():
@@ -275,7 +275,6 @@ def test_first_admin(app, empty_db, capsys):
     with TestClient(app) as client:
         me = ok(client.post("/api/auth/login", json={"email": "chefe@empresa.com", "password": password}))
         assert (me["role"], me["must_change"]) == ("admin", True)
-        assert ok(client.get("/api/auth/info")) == {"sample": None}
 
 
 def test_s3_storage(monkeypatch):

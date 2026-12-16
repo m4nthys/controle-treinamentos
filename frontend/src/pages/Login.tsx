@@ -1,19 +1,15 @@
 import { useState } from 'react';
 import { api } from '../api/client';
-import { endSession, startSession, useAction, useSampleAccess } from '../api/hooks';
+import { endSession, startSession, useAction } from '../api/hooks';
 import type { Me } from '../api/types';
 import {
-  AccountButton,
   Alert,
   Button,
-  Divider,
   EntryPage,
   Form,
-  Label,
   Modal,
   Muted,
   Row,
-  Stack,
   TextField,
   useFeedback,
 } from '../ui';
@@ -22,7 +18,6 @@ export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const { busy, error, run } = useAction();
-  const sample = useSampleAccess().data;
 
   const enter = (credentials: { email: string; password: string }) =>
     run(async () => startSession(await api<Me>('/auth/login', { method: 'POST', json: credentials })));
@@ -45,23 +40,6 @@ export function Login() {
         </Button>
       </Form>
       <Muted small>Primeiro acesso ou esqueceu a senha? Peça uma senha provisória a um gestor do RH.</Muted>
-      {sample && (
-        <Stack>
-          <Divider />
-          <Label>Contas de exemplo</Label>
-          {sample.accounts.map((account) => (
-            <AccountButton
-              key={account.email}
-              account={account}
-              onClick={() => enter({ email: account.email, password: sample.password })}
-            />
-          ))}
-          <Muted small>
-            Clique para entrar, ou use a senha <b>{sample.password}</b> com o e-mail de qualquer funcionário do exemplo.
-            Os dados são fictícios.
-          </Muted>
-        </Stack>
-      )}
     </EntryPage>
   );
 }
