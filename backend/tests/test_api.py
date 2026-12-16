@@ -1,0 +1,294 @@
+from concurrent.futures import ThreadPoolExecutor
+
+import boto3
+import pytest
+from conftest import PDF
+from fastapi.testclient import TestClient
+from moto import mock_aws
+from sqlalchemy import select
+
+from app import cli
+from app.models import Training, User
+from app.sample_data import SAMPLE_PASSWORD, NotSampleDatabase, load_sample
+from app.storage import S3Storage, get_storage
+
+FORM = {
+    "category_id": "1",
+    "name": "Curso novo",
+    "institution": "Alura",
+    "hours": "1,5",
+    "completion_date": "2026-05-10",
+}
+
+
+def ok(response):
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def fails(response, status, message=""):
+    assert response.status_code == status, response.text
+    assert message in response.json()["detail"]
+
+
+def user_id(db, email):
+    return db.scalar(select(User.id).where(User.email == f"{email}@marlabs.com"))
+
+
+# ---------- acesso ----------
+def test_login_errors_and_block(anonymous):
+    def attempt(email, password):
+        return anonymous.post("/api/auth/login", json={"email": email, "password": password})
+
+    fails(attempt("ninguem@marlabs.com", "x"), 401, "E-mail ou senha incorretos")
+    fails(attempt("otavio.reis@marlabs.com", SAMPLE_PASSWORD), 403, "desativado")
+    for _ in range(5):
+        fails(attempt("ana.souza@marlabs.com", "errada"), 401)
+    fails(attempt("ana.souza@marlabs.com", SAMPLE_PASSWORD), 429)
+
+
+def test_session_cookie_and_logout(login):
+    client = login("ana.souza")
+    cookie = client.post("/api/auth/login", json={"email": "ana.souza@marlabs.com", "password": SAMPLE_PASSWORD})
+    flags = cookie.headers["set-cookie"].lower()
+    assert "httponly" in flags and "samesite=strict" in flags
+    assert ok(client.get("/api/me"))["role"] == "employee"
+    ok(client.post("/api/auth/logout"))
+    fails(client.get("/api/me"), 401)
+
+
+def test_provisional_password_must_be_changed(login):
+    client = login("beatriz.farias")
+    assert ok(client.get("/api/me"))["must_change"]
+    fails(client.get("/api/trainings"), 403, "senha provisória")
+    change = {"current": SAMPLE_PASSWORD, "new": "curta"}
+    fails(client.post("/api/auth/password", json=change), 400, "pelo menos 8")
+    ok(client.post("/api/auth/password", json=change | {"new": "minhasenha9"}))
+    ok(client.get("/api/trainings"))
+    login("beatriz.farias", "minhasenha9")
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/users", "/employees", "/overview", "/trainings?scope=all", "/trainings?user_id=11", "/progress?user_id=11"],
+)
+def test_management_is_restricted(employee, anonymous, path):
+    fails(employee.get("/api" + path), 403, "gestores do RH")
+    fails(anonymous.get("/api" + path), 401)
+
+
+def test_every_route_needs_login(app, anonymous):
+    open_routes = {"/api/auth/info", "/api/auth/login", "/api/auth/logout", "/api/health", "/api/health/ready"}
+    paths = app.openapi()["paths"]
+    assert open_routes < set(paths)
+    for path, methods in paths.items():
+        for method in methods:
+            if path not in open_routes:
+                url = path.replace("{user_id}", "1").replace("{training_id}", "1").replace("{category_id}", "1")
+                status = anonymous.request(method, url, json={} if method in ("post", "put") else None).status_code
+                assert status == 401, f"{method} {path}: {status}"
+
+
+# ---------- envio e aprovação ----------
+def test_submit_approve_and_progress(employee, manager):
+    before = ok(employee.get("/api/progress?year=2026"))["totals"]["counted"]
+    fails(employee.post("/api/trainings", data=FORM), 400, "Anexe o certificado")
+    fails(employee.post("/api/trainings", data=FORM | {"hours": "zero"}, files={"file": PDF}), 400, "horas")
+    fake = ("virus.pdf", b"<script>alert(1)</script>", "application/pdf")
+    fails(employee.post("/api/trainings", data=FORM, files={"file": fake}), 400, "Formato de arquivo")
+    new_id = ok(employee.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+
+    assert ok(employee.get("/api/me"))["my_pending"] == 2
+    assert ok(employee.get("/api/progress?year=2026"))["totals"]["counted"] == before
+    fails(employee.post("/api/trainings/approve", json={"ids": [new_id]}), 403)
+    assert ok(manager.post("/api/trainings/approve", json={"ids": [new_id]})) == {"approved": 1}
+    assert ok(manager.post("/api/trainings/approve", json={"ids": [new_id]})) == {"approved": 0}
+    assert ok(employee.get("/api/progress?year=2026"))["totals"]["counted"] == before + 1.5
+    fails(employee.delete(f"/api/trainings/{new_id}"), 403, "pendentes")
+
+
+def test_certificate_access(employee, manager, login):
+    new_id = ok(employee.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+    url = f"/api/trainings/{new_id}/certificate"
+    for client in (employee, manager):
+        response = client.get(url)
+        assert (response.content, response.headers["content-type"]) == (PDF[1], "application/pdf")
+        assert response.headers["x-content-type-options"] == "nosniff"
+    fails(login("bruno.lima").get(url), 403)
+    key_count = len(list(get_storage().folder.iterdir()))
+    ok(employee.delete(f"/api/trainings/{new_id}"))
+    assert len(list(get_storage().folder.iterdir())) == key_count - 1
+    fails(employee.get(url), 404)
+
+
+def test_reject_needs_reason(employee, manager):
+    new_id = ok(employee.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+    fails(manager.post("/api/trainings/reject", json={"ids": [new_id], "reason": "não"}), 400, "justificativa")
+    ok(manager.post("/api/trainings/reject", json={"ids": [new_id], "reason": "Certificado ilegível."}))
+    item = next(t for t in ok(employee.get("/api/trainings?status=rejected")) if t["id"] == new_id)
+    assert item["rejection_reason"] == "Certificado ilegível."
+
+
+def test_batch_ignores_inactive_and_shares_file(db, manager):
+    ids = [user_id(db, u) for u in ("ana.souza", "bruno.lima", "otavio.reis", "admin")]
+    form = FORM | {"name": "Lista de presença", "institution": "", "user_ids": [str(i) for i in ids]}
+    assert ok(manager.post("/api/trainings/batch", data=form, files={"file": PDF})) == {"created": 2}
+    created = ok(manager.get("/api/trainings?scope=all&q=lista de presen"))
+    assert [(t["status"], t["source"], t["has_cert"]) for t in created] == [("approved", "hr", True)] * 2
+    ok(manager.delete(f"/api/trainings/{created[0]['id']}"))
+    assert manager.get(f"/api/trainings/{created[1]['id']}/certificate").status_code == 200
+    fails(manager.post("/api/trainings/batch", data=FORM), 400, "ao menos um")
+
+
+def test_filters(manager):
+    def find(**params):
+        return ok(manager.get("/api/trainings", params={"scope": "all"} | params))
+
+    assert {t["user_name"] for t in find(employee="ANA.SOUZA@")} == {"Ana Souza"}
+    assert find(q="%") == []  # o curinga do SQL é tratado como texto
+    assert all(t["category_key"] == "ingles" for t in find(category_id=2))
+    assert all((t["completion_date"] or t["created_at"]).startswith("2025") for t in find(year=2025))
+    assert {t["source"] for t in find(source="hr")} == {"hr"}
+
+
+def test_admin_has_no_trainings(admin):
+    fails(admin.post("/api/trainings", data=FORM, files={"file": PDF}), 403, "conta técnica")
+
+
+def test_too_large_upload(employee):
+    big = ("grande.pdf", b"%PDF-" + b"0" * (10 * 1024 * 1024), "application/pdf")
+    fails(employee.post("/api/trainings", data=FORM, files={"file": big}), 413, "10 MB")
+    huge = ("enorme.pdf", b"%PDF-" + b"0" * (13 * 1024 * 1024), "application/pdf")
+    fails(employee.post("/api/trainings", data=FORM, files={"file": huge}), 413, "10 MB")
+
+
+# ---------- empresa ----------
+def test_overview_excludes_inactive_and_admin(manager):
+    data = ok(manager.get("/api/overview?year=2026"))
+    names = {e["name"] for e in data["employees"]}
+    assert "Ana Souza" in names and not {"Otávio Reis", "Admin geral"} & names
+    assert sum(data["monthly"]) == pytest.approx(sum(e["totals"]["approved"] for e in data["employees"]))
+    assert data["pending_count"] == ok(manager.get("/api/me"))["approvals"]
+    assert 2025 in data["years"] and 2026 in data["years"]
+
+
+def test_rules_can_be_changed(manager, employee):
+    fails(employee.put("/api/settings", json={"annual_goal": 10}), 403)
+    assert ok(manager.put("/api/settings", json={"annual_goal": "120,5"}))["annual_goal"] == 120.5
+    fails(manager.put("/api/settings", json={"annual_goal": "zero"}), 400)
+    fails(manager.put("/api/categories/1", json={"min_hours": 50, "max_hours": 10}), 400, "maior que o máximo")
+    category = ok(manager.put("/api/categories/1", json={"min_hours": "", "max_hours": "40"}))
+    assert (category["min_hours"], category["max_hours"]) == (None, 40)
+    assert ok(employee.get("/api/progress"))["totals"]["goal"] == 120.5
+
+
+# ---------- funcionários ----------
+def test_create_user_and_first_access(manager, login):
+    fails(manager.post("/api/users", json={"name": "X", "email": "ANA.souza@marlabs.com"}), 400, "Ana Souza")
+    created = ok(manager.post("/api/users", json={"name": "Nova Pessoa", "email": "Nova@marlabs.com", "team": "QA"}))
+    assert created["email"] == "nova@marlabs.com"
+    assert ok(login("nova", created["password"]).get("/api/me"))["must_change"]
+
+
+def test_roles_and_passwords(db, manager, admin):
+    ana, paulo, renata = (user_id(db, u) for u in ("ana.souza", "paulo.henrique", "renata.dias"))
+    people = {u["id"]: u for u in ok(manager.get("/api/users"))}
+    assert people[paulo]["reset_password_problem"] and not people[ana]["reset_password_problem"]
+    assert "password_hash" not in people[ana]
+    fails(manager.post("/api/users/passwords", json={"ids": [ana, paulo]}), 400, "admin geral")
+
+    def set_role(client, person, role):
+        return client.put(f"/api/users/{person}", json=people[person] | {"role": role})
+
+    fails(set_role(manager, ana, "manager"), 400, "Somente o admin geral")
+    fails(set_role(admin, ana, "manager"), 400, "Já existem 3")
+    ok(set_role(admin, renata, "employee"))
+    assert ok(set_role(admin, ana, "manager"))["role"] == "manager"
+    fails(set_role(admin, renata, "admin"), 400, "inválido")
+
+
+def test_deactivation_cuts_access(db, admin, login):
+    paulo, client = user_id(db, "paulo.henrique"), login("paulo.henrique")
+    ok(admin.put(f"/api/users/{paulo}/active", json={"active": False}))
+    fails(client.get("/api/me"), 401)
+    person = ok(admin.put(f"/api/users/{paulo}/active", json={"active": True}))
+    assert (person["active"], person["role"]) == (True, "employee")
+    fails(admin.put(f"/api/users/{user_id(db, 'admin')}/active", json={"active": False}), 404)
+
+
+def test_people_import(db, manager, login):
+    people = [u for u in ok(manager.get("/api/users")) if u["active"] and u["name"] != "Lucas Carvalho"]
+    rows = [{"line": i, "name": u["name"], "email": u["email"]} for i, u in enumerate(people, 2)]
+    rows.append({"line": 99, "name": "Recém Chegada", "email": "recem@marlabs.com", "team": "Dados"})
+    preview = ok(manager.post("/api/users/import", json={"rows": rows}))
+    assert [u["name"] for u in preview["deactivate"]] == ["Lucas Carvalho"]
+    assert user_id(db, "recem") is None
+
+    commit = {"rows": rows, "commit": True}
+    fails(manager.post("/api/users/import", json=commit | {"expect_deactivate": 0}), 400, "mudou desde a conferência")
+    result = ok(manager.post("/api/users/import", json=commit | {"expect_deactivate": 1}))
+    assert [p["email"] for p in result["passwords"]] == ["recem@marlabs.com"]
+    login("recem", result["passwords"][0]["password"])
+    again = ok(manager.post("/api/users/import", json={"rows": rows}))
+    assert {r["status"] for r in again["rows"]} == {"unchanged"} and not again["deactivate"]
+
+
+# ---------- importação de treinamentos ----------
+def test_simultaneous_imports_do_not_duplicate(app, login):
+    row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Inglês", "course": "Importado", "hours": 3}
+    clients = [login("carla.mendes") for _ in range(4)]
+    assert ok(clients[0].post("/api/trainings/import", json={"rows": [row]}))["created"] == 0
+    with ThreadPoolExecutor() as pool:
+        calls = pool.map(lambda c: c.post("/api/trainings/import", json={"rows": [row], "commit": True}), clients)
+    assert sorted(ok(r)["created"] for r in calls) == [0, 0, 0, 1]
+    assert len(ok(clients[0].get("/api/trainings?scope=all&source=import"))) == 1
+
+
+# ---------- infraestrutura ----------
+def test_health(anonymous):
+    assert ok(anonymous.get("/api/health")) and ok(anonymous.get("/api/health/ready"))
+
+
+def test_invalid_request_message(manager):
+    fails(manager.post("/api/trainings/approve", json={"ids": ["x"]}), 422, "Dados inválidos")
+
+
+def test_sample_reset_never_erases_real_data(empty_db):
+    empty_db.add(User(name="Real", email="real@empresa.com", role="employee"))
+    empty_db.commit()
+    assert load_sample(empty_db, get_storage()) is False
+    with pytest.raises(NotSampleDatabase):
+        load_sample(empty_db, get_storage(), reset=True)
+    assert empty_db.scalar(select(User.name)) == "Real"
+
+
+def test_sample_reset(db):
+    load_sample(db, get_storage(), reset=True)
+    assert len(list(db.scalars(select(Training.id)))) == 286
+
+
+def test_first_admin(app, empty_db, capsys):
+    with pytest.raises(SystemExit):
+        cli.admin(None)
+    cli.admin("Chefe@Empresa.com")
+    password = capsys.readouterr().out.strip().rsplit(" ", 1)[1]
+    with TestClient(app) as client:
+        me = ok(client.post("/api/auth/login", json={"email": "chefe@empresa.com", "password": password}))
+        assert (me["role"], me["must_change"]) == ("admin", True)
+        assert ok(client.get("/api/auth/info")) == {"sample": None}
+
+
+def test_s3_storage(monkeypatch):
+    for name, value in (
+        ("AWS_ACCESS_KEY_ID", "x"),
+        ("AWS_SECRET_ACCESS_KEY", "x"),
+        ("AWS_DEFAULT_REGION", "us-east-1"),
+    ):
+        monkeypatch.setenv(name, value)
+    with mock_aws():
+        boto3.client("s3").create_bucket(Bucket="certificados-teste")
+        storage = S3Storage("certificados-teste", "certificados/")
+        storage.save("a.pdf", b"conteudo", "application/pdf")
+        assert b"".join(storage.read("a.pdf")) == b"conteudo"
+        storage.delete("a.pdf")
+        assert storage.read("a.pdf") is None

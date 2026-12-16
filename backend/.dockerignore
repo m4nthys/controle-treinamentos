@@ -1,0 +1,8 @@
+# Só entra na imagem o que o Dockerfile usa.
+*
+!pyproject.toml
+!uv.lock
+!app
+!migrations
+!start.sh
+**/__pycache__

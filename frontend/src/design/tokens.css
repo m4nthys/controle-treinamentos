@@ -1,0 +1,104 @@
+/*
+  TOKENS DE DESIGN — o único lugar do sistema com cores, fontes, espaços, cantos e sombras.
+
+  Quando o design system chegar, comece por aqui: troque os valores e todas as telas acompanham.
+  Os valores atuais são provisórios (vieram do protótipo).
+*/
+:root {
+  /* ---------- Marca ---------- */
+  --color-primary: #3b5bdb;
+  --color-primary-hover: #3049c4;
+  --color-primary-soft: #eef2ff; /* fundo de item selecionado */
+  --color-on-primary: #ffffff; /* texto sobre a cor primária */
+  --color-focus: rgba(59, 91, 219, 0.25); /* contorno de foco */
+
+  /* ---------- Superfícies e texto ---------- */
+  --color-page: #f4f6fb;
+  --color-surface: #ffffff;
+  --color-surface-alt: #fafbfd; /* cabeçalho de tabela, áreas de apoio */
+  --color-surface-hover: #f6f7f9;
+  --color-track: #edf0f5; /* trilho das barras */
+  --color-neutral-soft: #f0f2f6;
+  --color-text: #1c2333;
+  --color-text-muted: #667085;
+  --color-text-neutral: #475467;
+  --color-border: #e4e7ee;
+  --color-border-strong: #d0d5dd; /* campos e botões */
+
+  /* ---------- Menu, barra de seleção e avisos rápidos ---------- */
+  --color-inverse: #141b2d;
+  --color-inverse-alt: #24345e; /* fim do degradê da tela de entrada */
+  --color-inverse-hover: #1f2840;
+  --color-inverse-active: #2a3556;
+  --color-inverse-border: #36415f;
+  --color-on-inverse: #cfd6e6;
+  --color-on-inverse-strong: #ffffff;
+  --color-on-inverse-muted: #8b95ad;
+  --color-badge: #d92d20;
+
+  /* ---------- Situações ---------- */
+  --color-good: #1f9254;
+  --color-good-hover: #187a45;
+  --color-good-soft: #e6f6ec;
+  --color-good-text: #17693d;
+  --color-warn-soft: #fff4e5;
+  --color-warn-text: #b54708;
+  --color-bad: #c62828;
+  --color-bad-soft: #fdecec;
+  --color-bad-border: #f1b5b5;
+  --color-info-soft: #e8f1ff;
+  --color-info-text: #175cd3;
+
+  /* ---------- Categorias de treinamento ---------- */
+  /* O nome é a "key" da categoria no banco. Escolha cores distinguíveis também para daltônicos. */
+  --color-category-tecnicos: #ef7d22;
+  --color-category-ingles: #22a9c4;
+  --color-category-negocio: #7e57c2;
+  --color-category-eventos: #6daa2c;
+
+  /* ---------- Gráficos ---------- */
+  --color-chart-mark: #1c2333; /* marca do mínimo */
+  /* faixas de progresso: um tom só, do claro ao escuro */
+  --color-scale-1: #c5d0f5;
+  --color-scale-2: #9fb0ee;
+  --color-scale-3: #6f88e3;
+  --color-scale-4: #4a67d6;
+  --color-scale-5: #2f49b0;
+
+  --color-avatar: #dfe5f5;
+  --color-on-avatar: #33437a;
+  --color-overlay: rgba(16, 24, 40, 0.5);
+
+  /* ---------- Tipografia ---------- */
+  --font-family: 'Segoe UI', Inter, system-ui, -apple-system, Roboto, sans-serif;
+  --font-mono: Consolas, 'Cascadia Mono', monospace;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ---------- Espaços ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ---------- Cantos, sombras e medidas ---------- */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --shadow-float: 0 12px 32px rgba(16, 24, 40, 0.22);
+  --sidebar-width: 248px;
+  --content-width: 1480px;
+}

@@ -1,0 +1,39 @@
+# Sistema completo em uma máquina, com dados de exemplo: docker compose up --build
+# Abra http://localhost:8080. Para apagar tudo: docker compose down --volumes
+# É para teste e desenvolvimento. A implantação na AWS está em docs/deploy-aws.md.
+name: treinamentos
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: treinamentos
+      POSTGRES_PASSWORD: treinamentos
+      POSTGRES_DB: treinamentos
+    volumes: [banco:/var/lib/postgresql]
+    healthcheck:
+      test: pg_isready -U treinamentos
+      interval: 2s
+      retries: 30
+
+  api:
+    build: backend
+    environment:
+      DATABASE_URL: postgresql://treinamentos:treinamentos@db:5432/treinamentos
+      UPLOADS_DIR: /data
+      COOKIE_SECURE: "false" # aqui não há HTTPS
+      API_DOCS: "true"
+    command: sh -c "python -m app.cli migrate && python -m app.cli sample-data && exec sh start.sh"
+    volumes: [certificados:/data]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: frontend
+    ports: ["${PORTA:-8080}:80"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  banco:
+  certificados:

@@ -1,5 +1,16 @@
 node_modules/
+dist/
 data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# banco e arquivos do ambiente de desenvolvimento
+backend/.dev/
+.env
+.env.*
+!.env.example
 # capturas do processo atual (telas internas) — não publicar
 *.jpeg
 *.jpg

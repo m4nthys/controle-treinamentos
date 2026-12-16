@@ -1,0 +1,84 @@
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import type { Me } from '../api/types';
+import { ROLE_LABEL } from '../lib/format';
+import { Icon, type IconName } from './icons';
+
+export interface NavGroup {
+  title: string;
+  items: { to: string; label: string; icon: IconName; badge?: number }[];
+}
+
+/** Estrutura das telas internas: menu lateral e conteúdo. */
+export function Shell({
+  groups,
+  active,
+  me,
+  onChangePassword,
+  onLogout,
+  children,
+}: {
+  groups: NavGroup[];
+  active: string;
+  me: Me;
+  onChangePassword: () => void;
+  onLogout: () => void;
+  children: ReactNode;
+}) {
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // no celular o menu rola na horizontal: mantém o item atual à vista
+    const current = nav.current?.querySelector<HTMLElement>('[aria-current]');
+    if (nav.current && current) nav.current.scrollLeft = current.offsetLeft - 60;
+  }, [active]);
+
+  return (
+    <div className="shell">
+      <aside className="side">
+        <div className="brand">
+          <span className="brand-logo">
+            <Icon name="marca" size={20} />
+          </span>
+          Treinamentos
+        </div>
+        <nav className="nav" ref={nav}>
+          {groups.map((group) => (
+            <Fragment key={group.title}>
+              {groups.length > 1 && <div className="nav-title">{group.title}</div>}
+              {group.items.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="nav-link"
+                  aria-current={item.to === active ? 'page' : undefined}
+                >
+                  <Icon name={item.icon} />
+                  {item.label}
+                  {!!item.badge && <span className="nav-badge">{item.badge}</span>}
+                </Link>
+              ))}
+            </Fragment>
+          ))}
+        </nav>
+        <div className="who">
+          <div>
+            <span className="who-role">{ROLE_LABEL[me.role]}</span>
+            <b>{me.name}</b>
+            <span className="who-email">{me.email}</span>
+          </div>
+          <div className="who-actions">
+            <button type="button" onClick={onChangePassword}>
+              <Icon name="chave" size={16} />
+              Senha
+            </button>
+            <button type="button" onClick={onLogout}>
+              <Icon name="sair" size={16} />
+              Sair
+            </button>
+          </div>
+        </div>
+      </aside>
+      <main className="main">{children}</main>
+    </div>
+  );
+}
