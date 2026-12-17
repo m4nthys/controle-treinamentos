@@ -1,4 +1,4 @@
-// Controle de Treinamentos — front-end (vanilla JS, sem build)
+// Mars Skill Hub — front-end (vanilla JS, sem build)
 import { mockApi, mockFileUrl, resetDemo } from './mock-api.js';
 import { icon } from './icons.js';
 import { ROLES, MAX_MANAGERS, isManager, passwordProblem, resetPasswordProblem, toCsv, PERSON_FIELDS, DEMO_ACCOUNTS, DEMO_PASSWORD } from './people.js';
@@ -86,6 +86,22 @@ const gem = (color) => `<svg class="gem" viewBox="0 0 32 32" aria-hidden="true">
   <polygon points="16,2 28,9 16,14 4,9" fill="#fff" opacity=".35"/>
   <polygon points="16,14 28,9 28,23 16,30" fill="#000" opacity=".12"/>
   <polygon points="10,11 16,8 22,11 16,14" fill="#fff" opacity=".45"/></svg>`;
+// Importado do Pipefy: os dados vieram, o arquivo do certificado não (1ª fase da migração).
+const certNotMigrated = (t) => !t.has_cert && t.source === 'hr' && String(t.batch_id || '').startsWith('import-');
+const certLink = (t, label) => (t.has_cert
+  ? `<a href="${fileUrl(t.id)}" target="_blank" rel="noopener">${label}</a>`
+  : certNotMigrated(t) ? `<a href="javascript:void 0" data-nocert>${label}</a>` : '<span class="muted small">—</span>');
+function showNoCert() {
+  modal({
+    title: 'Certificado não disponível',
+    body: `<p>Este treinamento veio do Pipefy na migração para o Mars Skill Hub. Nesta primeira fase foram trazidos os dados (curso, horas e data), mas não os arquivos dos certificados.</p>
+      <p>O treinamento continua valendo normalmente na meta anual. Para obter o documento, fale com o RH.</p>`,
+    footer: '<button class="btn primary" data-close>Entendi</button>',
+  });
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-nocert]')) { e.preventDefault(); showNoCert(); }
+});
 const sourceLabel = (t) => (t.source !== 'hr' ? '' : String(t.batch_id || '').startsWith('import-') ? 'Importado por planilha' : 'Lançado pelo RH');
 
 // ---------- tema claro / escuro ----------
@@ -167,7 +183,7 @@ async function enter(me) {
 
 function renderLogin() {
   $('#app').innerHTML = `<div class="login light"><div class="card"><img class="login-logo" src="brand/logo.png" alt="Marlabs" width="220" height="58">
-    <h1>Controle de Treinamentos</h1>
+    <h1>Mars Skill Hub</h1>
     <p class="muted" style="margin:0 0 20px">Entre com o seu e-mail corporativo.</p>
     <form id="login" novalidate>
       <div class="field"><label for="l-email">E-mail</label><input type="email" id="l-email" autocomplete="username" autofocus></div>
@@ -264,7 +280,7 @@ function navGroups() {
 function renderShell(active) {
   if (!$('.shell')) {
     $('#app').innerHTML = `<div class="shell"><aside class="side">
-      <div class="brand"><img class="logo" src="brand/simbolo.png" alt="Marlabs" width="22" height="32">Treinamentos</div>
+      <div class="brand"><img class="logo" src="brand/simbolo.png" alt="Marlabs" width="22" height="32">Mars Skill Hub</div>
       <nav class="nav"></nav>
       <div class="who"></div></aside><main class="main" id="main"></main></div>`;
   }
@@ -381,7 +397,7 @@ function trainingsTable(rows, { showUser = false, selectable = false, actions = 
     <td class="num"><b>${fmtH(t.hours)}</b></td>
     <td class="nowrap">${fmtD(t.completion_date)}</td>
     <td>${STATUS[t.status]}</td>
-    <td>${t.has_cert ? `<a href="${fileUrl(t.id)}" target="_blank" rel="noopener">Ver arquivo</a>` : '<span class="muted small">—</span>'}</td>
+    <td>${certLink(t, 'Ver arquivo')}</td>
     <td class="right nowrap">${actions(t)}</td>
   </tr>`).join('')}
   </tbody></table></div>
@@ -402,7 +418,7 @@ function showDetail(t) {
       <dt>Origem</dt><dd>${t.source === 'hr' ? `${sourceLabel(t)} (${esc(t.creator_name || '')})` : 'Enviado pelo funcionário'} em ${fmtDT(t.created_at)}</dd>
       <dt>Status</dt><dd>${STATUS[t.status]} ${t.reviewer_name && t.source !== 'hr' ? `<span class="small muted">por ${esc(t.reviewer_name)} em ${fmtDT(t.reviewed_at)}</span>` : ''}</dd>
       ${t.rejection_reason ? `<dt>Justificativa</dt><dd class="danger-text">${esc(t.rejection_reason)}</dd>` : ''}
-      <dt>Certificado</dt><dd>${t.has_cert ? `<a href="${fileUrl(t.id)}" target="_blank" rel="noopener">${esc(t.cert_name)}</a>` : '—'}</dd>
+      <dt>Certificado</dt><dd>${t.has_cert ? certLink(t, esc(t.cert_name)) : certNotMigrated(t) ? certLink(t, 'Ver arquivo') : '—'}</dd>
     </dl>`,
   });
 }

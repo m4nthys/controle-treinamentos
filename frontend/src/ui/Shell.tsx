@@ -37,7 +37,7 @@ export function Shell({
       <aside className="side">
         <div className="brand">
           <img className="brand-logo" src="/brand/simbolo.png" alt="Marlabs" width={22} height={32} />
-          Treinamentos
+          Mars Skill Hub
         </div>
         <nav className="nav" ref={nav}>
           {groups.map((group) => (

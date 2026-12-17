@@ -23,7 +23,7 @@ export function Login() {
     run(async () => startSession(await api<Me>('/auth/login', { method: 'POST', json: credentials })));
 
   return (
-    <EntryPage title="Controle de Treinamentos" subtitle="Entre com o seu e-mail corporativo.">
+    <EntryPage title="Mars Skill Hub" subtitle="Entre com o seu e-mail corporativo.">
       <Form onSubmit={() => enter({ email, password })}>
         <TextField label="E-mail" type="email" maxLength={160} autoComplete="username" autoFocus value={email} onChange={setEmail} />
         <TextField

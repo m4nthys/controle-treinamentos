@@ -12,6 +12,7 @@ import {
   Details,
   ErrorText,
   FileLink,
+  LinkButton,
   Form,
   Modal,
   Person,
@@ -34,8 +35,34 @@ export function StatusPill({ status }: { status: Training['status'] }) {
   return <Pill tone="bad">Recusado</Pill>;
 }
 
-const CertificateLink = ({ training: t, children }: { training: Training; children: ReactNode }) =>
-  t.has_cert ? <FileLink href={certificateUrl(t.id)}>{children}</FileLink> : <Soft>—</Soft>;
+/** Treinamento trazido do Pipefy: os dados vieram, o arquivo do certificado não. */
+const notMigrated = (t: Training) => !t.has_cert && t.source === 'import';
+
+function CertificateLink({ training: t, children }: { training: Training; children: ReactNode }) {
+  const [explaining, setExplaining] = useState(false);
+  if (t.has_cert) return <FileLink href={certificateUrl(t.id)}>{children}</FileLink>;
+  if (!notMigrated(t)) return <Soft>—</Soft>;
+  return (
+    <>
+      <LinkButton onClick={() => setExplaining(true)}>{children ?? 'Ver arquivo'}</LinkButton>
+      {explaining && (
+        <Modal
+          title="Certificado não disponível"
+          onClose={() => setExplaining(false)}
+          footer={<Button onClick={() => setExplaining(false)}>Entendi</Button>}
+        >
+          <Stack size="sm">
+            <p>
+              Este treinamento veio do Pipefy na migração para o Mars Skill Hub. Nesta primeira fase foram trazidos os
+              dados (curso, horas e data), mas não os arquivos dos certificados.
+            </p>
+            <p>O treinamento continua valendo normalmente na meta anual. Para obter o documento, fale com o RH.</p>
+          </Stack>
+        </Modal>
+      )}
+    </>
+  );
+}
 
 export function TrainingsTable({
   rows,

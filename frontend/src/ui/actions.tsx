@@ -50,3 +50,10 @@ export const FileLink = ({ href, children }: { href: string; children: ReactNode
     {children}
   </a>
 );
+
+/** Botão com cara de link: abre uma explicação em vez de navegar. */
+export const LinkButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
+  <button type="button" className="link-button" onClick={onClick}>
+    {children}
+  </button>
+);

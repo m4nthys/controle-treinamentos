@@ -18,8 +18,19 @@ a {
   color: var(--color-primary);
   text-decoration: none;
 }
-a:hover {
+a:hover,
+.link-button:hover {
   text-decoration: underline;
+}
+/* botão com cara de link: abre uma explicação em vez de navegar */
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-primary);
+  cursor: pointer;
+  text-align: left;
 }
 h1,
 h2,

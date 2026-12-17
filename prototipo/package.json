@@ -2,7 +2,7 @@
   "name": "controle-treinamentos",
   "version": "0.1.0",
   "private": true,
-  "description": "Protótipo do sistema de controle de treinamentos (substitui o form do Pipefy)",
+  "description": "Protótipo do Mars Skill Hub (substitui o form do Pipefy)",
   "type": "module",
   "scripts": {
     "start": "node server.js",

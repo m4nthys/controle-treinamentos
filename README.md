@@ -1,4 +1,4 @@
-# Controle de Treinamentos
+# Mars Skill Hub
 
 Sistema para os funcionários enviarem certificados e o RH aprovar e acompanhar a meta anual de MDUs
 (1 hora = 1 MDU). Substitui o formulário do Pipefy.

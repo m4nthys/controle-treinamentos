@@ -1,7 +1,7 @@
 [project]
 name = "controle-treinamentos-api"
 version = "0.2.0"
-description = "API do Controle de Treinamentos"
+description = "API do Mars Skill Hub"
 requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.20.1",

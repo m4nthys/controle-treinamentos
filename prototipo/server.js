@@ -457,4 +457,4 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`Controle de Treinamentos rodando em http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Mars Skill Hub rodando em http://localhost:${PORT}`));

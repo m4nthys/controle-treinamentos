@@ -1,4 +1,4 @@
-# Controle de Treinamentos — protótipo
+# Mars Skill Hub — protótipo
 
 Protótipo funcional para substituir o formulário/processo do Pipefy.
 

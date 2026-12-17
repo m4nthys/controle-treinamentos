@@ -1,4 +1,4 @@
-"""API do Controle de Treinamentos. Suba com: uvicorn app.main:create_app --factory"""
+"""API do Mars Skill Hub. Suba com: uvicorn app.main:create_app --factory"""
 
 from contextlib import asynccontextmanager
 
@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
-        title="Controle de Treinamentos",
+        title="Mars Skill Hub",
         lifespan=lifespan,
         docs_url="/api/docs" if settings.api_docs else None,
         openapi_url="/api/openapi.json" if settings.api_docs else None,
