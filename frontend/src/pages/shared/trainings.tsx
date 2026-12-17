@@ -37,9 +37,7 @@ export function StatusPill({ status }: { status: Training['status'] }) {
 
 /** Treinamento trazido do Pipefy: os dados vieram, o arquivo do certificado não. */
 const notMigrated = (t: Training) => !t.has_cert && t.source === 'import';
-const NOT_MIGRATED_SHORT = 'Certificado não migrado do Pipefy nesta fase. Os dados do treinamento estão completos.';
-const NOT_MIGRATED_LONG =
-  'O arquivo deste certificado não foi migrado do Pipefy nesta primeira fase. Os dados do treinamento (curso, horas e data) estão completos e valem normalmente na meta anual. Para obter o documento, fale com o RH.';
+const NOT_MIGRATED = 'Treinamentos antigos não tiveram os arquivos dos certificados migrados. Os dados do treinamento estão completos.';
 
 function CertificateLink({
   training: t,
@@ -48,15 +46,15 @@ function CertificateLink({
 }: {
   training: Training;
   children: ReactNode;
-  /** No detalhe há espaço: explica na própria linha, sem link. */
+  /** No detalhe há espaço: escreve o aviso na própria linha, sem link. */
   detail?: boolean;
 }) {
   const { toast } = useFeedback();
   if (t.has_cert) return <FileLink href={certificateUrl(t.id)}>{children}</FileLink>;
   if (!notMigrated(t)) return <Soft>—</Soft>;
-  if (detail) return <Soft>{NOT_MIGRATED_LONG}</Soft>;
+  if (detail) return <Soft>{NOT_MIGRATED}</Soft>;
   return (
-    <DisabledLink reason={NOT_MIGRATED_SHORT} onTap={() => toast(NOT_MIGRATED_SHORT)}>
+    <DisabledLink reason={NOT_MIGRATED} onTap={() => toast(NOT_MIGRATED)}>
       {children ?? 'Ver arquivo'}
     </DisabledLink>
   );

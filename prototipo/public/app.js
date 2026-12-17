@@ -88,13 +88,12 @@ const gem = (color) => `<svg class="gem" viewBox="0 0 32 32" aria-hidden="true">
   <polygon points="10,11 16,8 22,11 16,14" fill="#fff" opacity=".45"/></svg>`;
 // Importado do Pipefy: os dados vieram, o arquivo do certificado não (1ª fase da migração).
 const certNotMigrated = (t) => !t.has_cert && t.source === 'hr' && String(t.batch_id || '').startsWith('import-');
-const NOCERT_SHORT = 'Certificado não migrado do Pipefy nesta fase. Os dados do treinamento estão completos.';
-const NOCERT_LONG = 'O arquivo deste certificado não foi migrado do Pipefy nesta primeira fase. Os dados do treinamento (curso, horas e data) estão completos e valem normalmente na meta anual. Para obter o documento, fale com o RH.';
+const NOCERT = 'Treinamentos antigos não tiveram os arquivos dos certificados migrados. Os dados do treinamento estão completos.';
 const certLink = (t, label) => (t.has_cert
   ? `<a href="${fileUrl(t.id)}" target="_blank" rel="noopener">${label}</a>`
-  : certNotMigrated(t) ? `<button type="button" class="link-disabled" aria-disabled="true" data-nocert title="${NOCERT_SHORT}" aria-label="${label}. ${NOCERT_SHORT}">${label}</button>` : '<span class="muted small">—</span>');
+  : certNotMigrated(t) ? `<button type="button" class="link-disabled" aria-disabled="true" data-nocert title="${NOCERT}" aria-label="${label}. ${NOCERT}">${label}</button>` : '<span class="muted small">—</span>');
 document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-nocert]')) toast(NOCERT_SHORT);
+  if (e.target.closest('[data-nocert]')) toast(NOCERT);
 });
 const sourceLabel = (t) => (t.source !== 'hr' ? '' : String(t.batch_id || '').startsWith('import-') ? 'Importado por planilha' : 'Lançado pelo RH');
 
@@ -412,7 +411,7 @@ function showDetail(t) {
       <dt>Origem</dt><dd>${t.source === 'hr' ? `${sourceLabel(t)} (${esc(t.creator_name || '')})` : 'Enviado pelo funcionário'} em ${fmtDT(t.created_at)}</dd>
       <dt>Status</dt><dd>${STATUS[t.status]} ${t.reviewer_name && t.source !== 'hr' ? `<span class="small muted">por ${esc(t.reviewer_name)} em ${fmtDT(t.reviewed_at)}</span>` : ''}</dd>
       ${t.rejection_reason ? `<dt>Justificativa</dt><dd class="danger-text">${esc(t.rejection_reason)}</dd>` : ''}
-      <dt>Certificado</dt><dd>${t.has_cert ? certLink(t, esc(t.cert_name)) : certNotMigrated(t) ? `<span class="muted">${NOCERT_LONG}</span>` : '—'}</dd>
+      <dt>Certificado</dt><dd>${t.has_cert ? certLink(t, esc(t.cert_name)) : certNotMigrated(t) ? `<span class="muted">${NOCERT}</span>` : '—'}</dd>
     </dl>`,
   });
 }

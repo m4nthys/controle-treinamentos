@@ -32,6 +32,12 @@ function migrate() {
     let id = nextId();
     for (const t of seed.trainings) if (!withData.has(t.user_id)) db.trainings.push({ ...t, id: id++ });
   }
+  // quem já abriu a demo antes recebe o histórico de exemplo importado (sem arquivo de certificado)
+  const imported = (t) => String(t.batch_id || '').startsWith('import-');
+  if (!db.trainings.some(imported)) {
+    let id = nextId();
+    for (const t of buildSeed().trainings.filter(imported)) db.trainings.push({ ...t, id: id++ });
+  }
   for (const t of db.trainings) t.category_id = CATEGORY_MERGES[t.category_id] ?? t.category_id;
   db.categories = db.categories.filter((c) => !CATEGORY_MERGES[c.id]);
   for (const c of db.categories) { const n = CATEGORIES.find((x) => x.id === c.id); if (n) Object.assign(c, { name: n.name, short: n.short, color: n.color, sort: n.sort }); }

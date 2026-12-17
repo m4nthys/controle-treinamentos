@@ -343,5 +343,9 @@ export function buildSeed() {
   addEmp(GONE, 1, 'Python para Dados', 'Coursera', 60, '2026-06-25', 'approved');
   addEmp(GONE, 2, 'Inglês intensivo - semestre', 'Wizard', 35, '2026-07-30', 'approved');
 
+  // Histórico importado do Pipefy: entram aprovados e sem o arquivo do certificado (1ª fase da migração)
+  const importBatch = 'import-' + uuid();
+  for (const [u, c, n, i, h, d] of [[10,1,"Fundamentos de Power Automate","Microsoft Learn",6,"2025-04-10"],[10,2,"Inglês Conversação - Turma 2025","Wizard",12,"2025-08-22"],[10,3,"Regras de negócio - Cliente Atacado","Marlabs",3,"2025-06-05"],[11,1,"Git e GitHub Essencial","Alura",8,"2025-03-18"],[12,2,"Inglês para Reuniões","Open English",10,"2025-09-09"],[14,1,"Introdução a Cloud Computing","Coursera",12,"2025-05-27"]]) addHr(u, c, n, i, h, d, importBatch, 9);
+
   return { categories, users, trainings, settings: { annual_goal: DEFAULT_ANNUAL_GOAL } };
 }

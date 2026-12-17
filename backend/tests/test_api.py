@@ -237,11 +237,12 @@ def test_people_import(db, manager, login):
 def test_simultaneous_imports_do_not_duplicate(app, login):
     row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Inglês", "course": "Importado", "hours": 3}
     clients = [login("carla.mendes") for _ in range(4)]
+    already = len(ok(clients[0].get("/api/trainings?scope=all&source=import")))  # histórico de exemplo
     assert ok(clients[0].post("/api/trainings/import", json={"rows": [row]}))["created"] == 0
     with ThreadPoolExecutor() as pool:
         calls = pool.map(lambda c: c.post("/api/trainings/import", json={"rows": [row], "commit": True}), clients)
     assert sorted(ok(r)["created"] for r in calls) == [0, 0, 0, 1]
-    assert len(ok(clients[0].get("/api/trainings?scope=all&source=import"))) == 1
+    assert len(ok(clients[0].get("/api/trainings?scope=all&source=import"))) == already + 1
 
 
 # ---------- infraestrutura ----------
@@ -264,7 +265,7 @@ def test_sample_reset_never_erases_real_data(empty_db):
 
 def test_sample_reset(db):
     load_sample(db, get_storage(), reset=True)
-    assert len(list(db.scalars(select(Training.id)))) == 286
+    assert len(list(db.scalars(select(Training.id)))) == 292
 
 
 def test_first_admin(app, empty_db, capsys):
