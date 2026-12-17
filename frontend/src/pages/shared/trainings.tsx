@@ -37,6 +37,7 @@ export function StatusPill({ status }: { status: Training['status'] }) {
 
 /** Treinamento trazido do Pipefy: os dados vieram, o arquivo do certificado não. */
 const notMigrated = (t: Training) => !t.has_cert && t.source === 'import';
+const NO_FILE = 'Este lançamento foi feito pelo RH sem arquivo de certificado anexado.';
 const NOT_MIGRATED = 'Treinamentos antigos não tiveram os arquivos dos certificados migrados. Os dados do treinamento estão completos.';
 
 function CertificateLink({
@@ -51,11 +52,11 @@ function CertificateLink({
 }) {
   const { toast } = useFeedback();
   if (t.has_cert) return <FileLink href={certificateUrl(t.id)}>{children}</FileLink>;
-  if (!notMigrated(t)) return <Soft>—</Soft>;
-  if (detail) return <Soft>{NOT_MIGRATED}</Soft>;
+  const reason = notMigrated(t) ? NOT_MIGRATED : NO_FILE;
+  if (detail) return <Soft>{reason}</Soft>;
   return (
-    <DisabledLink reason={NOT_MIGRATED} onTap={() => toast(NOT_MIGRATED)}>
-      {children ?? 'Ver arquivo'}
+    <DisabledLink reason={reason} onTap={() => toast(reason)}>
+      {notMigrated(t) ? (children ?? 'Ver arquivo') : '—'}
     </DisabledLink>
   );
 }
