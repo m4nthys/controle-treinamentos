@@ -12,7 +12,7 @@ import {
   Details,
   ErrorText,
   FileLink,
-  LinkButton,
+  DisabledLink,
   Form,
   Modal,
   Person,
@@ -37,30 +37,28 @@ export function StatusPill({ status }: { status: Training['status'] }) {
 
 /** Treinamento trazido do Pipefy: os dados vieram, o arquivo do certificado não. */
 const notMigrated = (t: Training) => !t.has_cert && t.source === 'import';
+const NOT_MIGRATED_SHORT = 'Certificado não migrado do Pipefy nesta fase. Os dados do treinamento estão completos.';
+const NOT_MIGRATED_LONG =
+  'O arquivo deste certificado não foi migrado do Pipefy nesta primeira fase. Os dados do treinamento (curso, horas e data) estão completos e valem normalmente na meta anual. Para obter o documento, fale com o RH.';
 
-function CertificateLink({ training: t, children }: { training: Training; children: ReactNode }) {
-  const [explaining, setExplaining] = useState(false);
+function CertificateLink({
+  training: t,
+  children,
+  detail,
+}: {
+  training: Training;
+  children: ReactNode;
+  /** No detalhe há espaço: explica na própria linha, sem link. */
+  detail?: boolean;
+}) {
+  const { toast } = useFeedback();
   if (t.has_cert) return <FileLink href={certificateUrl(t.id)}>{children}</FileLink>;
   if (!notMigrated(t)) return <Soft>—</Soft>;
+  if (detail) return <Soft>{NOT_MIGRATED_LONG}</Soft>;
   return (
-    <>
-      <LinkButton onClick={() => setExplaining(true)}>{children ?? 'Ver arquivo'}</LinkButton>
-      {explaining && (
-        <Modal
-          title="Certificado não disponível"
-          onClose={() => setExplaining(false)}
-          footer={<Button onClick={() => setExplaining(false)}>Entendi</Button>}
-        >
-          <Stack size="sm">
-            <p>
-              Este treinamento veio do Pipefy na migração para o Mars Skill Hub. Nesta primeira fase foram trazidos os
-              dados (curso, horas e data), mas não os arquivos dos certificados.
-            </p>
-            <p>O treinamento continua valendo normalmente na meta anual. Para obter o documento, fale com o RH.</p>
-          </Stack>
-        </Modal>
-      )}
-    </>
+    <DisabledLink reason={NOT_MIGRATED_SHORT} onTap={() => toast(NOT_MIGRATED_SHORT)}>
+      {children ?? 'Ver arquivo'}
+    </DisabledLink>
   );
 }
 
@@ -221,7 +219,7 @@ function TrainingDetail({ training: t, onClose }: { training: Training; onClose:
             </Row>,
           ],
           ...(t.rejection_reason ? [['Justificativa', t.rejection_reason] as [string, ReactNode]] : []),
-          ['Certificado', <CertificateLink training={t}>{t.cert_name}</CertificateLink>],
+          ['Certificado', <CertificateLink training={t} detail>{t.cert_name}</CertificateLink>],
         ]}
       />
     </Modal>

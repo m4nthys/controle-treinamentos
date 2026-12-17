@@ -141,6 +141,8 @@
 body { margin: 0; background: var(--page); color: var(--on-surface); font: 400 14px/22px var(--font-body); }
 a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
+/* parece link desabilitado, mas continua focável e clicável para explicar o motivo */
+.link-disabled { padding: 0; border: 0; background: none; font: inherit; color: var(--on-surface-tertiary); cursor: not-allowed; text-align: left; }
 h1, h2 { font-family: var(--font-heading); font-weight: 600; }
 h1 { font-size: 28px; line-height: 36px; margin: 0; }
 h2 { font-size: 20px; line-height: 28px; margin: 0 0 12px; }

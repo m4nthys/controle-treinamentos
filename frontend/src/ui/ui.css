@@ -18,19 +18,20 @@ a {
   color: var(--color-primary);
   text-decoration: none;
 }
-a:hover,
-.link-button:hover {
+a:hover {
   text-decoration: underline;
 }
-/* botão com cara de link: abre uma explicação em vez de navegar */
-.link-button {
+/* parece link desabilitado, mas continua focável e clicável para explicar o motivo */
+.link-disabled {
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  color: var(--color-primary);
-  cursor: pointer;
+  color: var(--color-text-muted);
+  cursor: not-allowed;
   text-align: left;
+  text-decoration: line-through;
+  text-decoration-color: transparent;
 }
 h1,
 h2,

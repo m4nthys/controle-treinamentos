@@ -51,9 +51,17 @@ export const FileLink = ({ href, children }: { href: string; children: ReactNode
   </a>
 );
 
-/** Botão com cara de link: abre uma explicação em vez de navegar. */
-export const LinkButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
-  <button type="button" className="link-button" onClick={onClick}>
+/** Link indisponível: parece desabilitado, explica o motivo no tooltip e, ao tocar ou teclar, em onTap. */
+export const DisabledLink = ({
+  reason,
+  onTap,
+  children,
+}: {
+  reason: string;
+  onTap: () => void;
+  children: ReactNode;
+}) => (
+  <button type="button" className="link-disabled" aria-disabled="true" title={reason} aria-label={`${children}. ${reason}`} onClick={onTap}>
     {children}
   </button>
 );
