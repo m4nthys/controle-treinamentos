@@ -18,4 +18,5 @@ backend/.dev/
 # imagens da marca usadas pelo protótipo
 !prototipo/public/brand/*.png
 !frontend/public/brand/*.png
+!MarlabsIcons/*.png
 .claude/settings.local.json
