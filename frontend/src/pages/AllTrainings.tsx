@@ -7,7 +7,7 @@ import { useEdit } from './shared/editTraining';
 import { CategoryFilter, StatusFilter, TrainingsTable, useReview, useTrainingList, YearFilter } from './shared/trainings';
 
 export function AllTrainings() {
-  const { filters, setFilter: set, query, paging } = useTrainingList('all');
+  const { filters, setFilter: set, query, paging } = useTrainingList({ scope: 'all' });
   const years = useYears('all').data;
   const { buttons, dialog } = useReview();
   const { editButton, editDialog } = useEdit();

@@ -1,18 +1,15 @@
 import { useState } from 'react';
-import { useTrainings, type TrainingFilters } from '../api/hooks';
 import { Async, BulkBar, Filters, Page, Row, SearchInput } from '../ui';
 import { useEdit } from './shared/editTraining';
-import { CategoryFilter, TrainingsTable, useReview } from './shared/trainings';
+import { CategoryFilter, TrainingsTable, useReview, useTrainingList } from './shared/trainings';
 
 export function Approvals() {
-  const [filters, setFilters] = useState<TrainingFilters>({});
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  // muda o filtro → a seleção recomeça, para ninguém aprovar o que não está vendo
-  const set = (change: TrainingFilters) => {
-    setFilters((f) => ({ ...f, ...change }));
-    setSelected(new Set());
-  };
-  const pending = useTrainings({ ...filters, scope: 'all', status: 'pending', active_only: true });
+  // muda o filtro ou a página → a seleção recomeça, para ninguém aprovar o que não está vendo
+  const { filters, setFilter: set, query, paging } = useTrainingList(
+    { scope: 'all', status: 'pending', active_only: true },
+    { onChange: () => setSelected(new Set()) },
+  );
   const { buttons, dialog } = useReview(() => setSelected(new Set()));
   const { editButton, editDialog } = useEdit();
   return (
@@ -25,10 +22,11 @@ export function Approvals() {
       {selected.size > 0 && (
         <BulkBar label={`${selected.size} selecionado(s)`}>{buttons([...selected], ' selecionados')}</BulkBar>
       )}
-      <Async query={pending}>
-        {(rows) => (
+      <Async query={query}>
+        {(data) => (
           <TrainingsTable
-            rows={rows}
+            rows={data.items}
+            paging={paging(data)}
             showUser
             showSentDate
             selection={{ ids: selected, onChange: setSelected }}

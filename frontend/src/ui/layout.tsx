@@ -59,9 +59,9 @@ export function Card({ title, aside, children }: Children & { title?: string; as
   );
 }
 
-export function Section({ title, aside, children }: Children & { title: string; aside?: ReactNode }) {
+export function Section({ id, title, aside, children }: Children & { id?: string; title: string; aside?: ReactNode }) {
   return (
-    <section>
+    <section id={id}>
       <CardHead title={title} aside={aside} />
       {children}
     </section>

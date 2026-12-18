@@ -63,21 +63,38 @@ function CertificateLink({
   );
 }
 
-/** Lista paginada com filtros: mudar um filtro volta para a primeira página. */
-export function useTrainingList(scope?: 'all') {
-  const [{ filters, page }, setState] = useState<{ filters: TrainingFilters; page: number }>({ filters: {}, page: 1 });
-  const query = useTrainingPage({ ...filters, scope }, page);
+/**
+ * Lista paginada com filtros: mudar um filtro volta para a primeira página.
+ * fixed: filtros definidos pela tela. onChange: mudou um filtro ou a página. section: id da seção da
+ * lista, quando ela não fica no começo da tela.
+ */
+export function useTrainingList(
+  fixed: TrainingFilters = {},
+  { onChange, section }: { onChange?: () => void; section?: string } = {},
+) {
+  const key = JSON.stringify(fixed);
+  const [state, setState] = useState<{ key: string; filters: TrainingFilters; page: number }>({ key, filters: {}, page: 1 });
+  if (state.key !== key) setState({ ...state, key, page: 1 });
+  const { filters } = state;
+  const page = state.key === key ? state.page : 1;
+  const query = useTrainingPage({ ...filters, ...fixed }, page);
   return {
     filters,
     query,
-    setFilter: (change: object) => setState((s) => ({ filters: { ...s.filters, ...change }, page: 1 })),
+    setFilter: (change: object) => {
+      setState((s) => ({ ...s, filters: { ...s.filters, ...change }, page: 1 }));
+      onChange?.();
+    },
     /** Para o TrainingsTable. A página pedida aparece marcada enquanto os dados dela chegam. */
     paging: (data: TrainingPage) => ({
       data,
       page: Math.min(page, data.pages),
       onChange: (next: number) => {
         setState((s) => ({ ...s, page: next }));
-        window.scrollTo(0, 0);
+        onChange?.();
+        const start = section && document.getElementById(section);
+        if (start) start.scrollIntoView();
+        else window.scrollTo(0, 0);
       },
     }),
   };

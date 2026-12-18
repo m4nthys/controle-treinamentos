@@ -1,21 +1,22 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { useProgress, useTrainings, type TrainingFilters } from '../api/hooks';
+import { useProgress } from '../api/hooks';
 import { formatDay } from '../lib/format';
 import { Alert, Async, ButtonLink, Checkbox, Filters, Page, Row, SearchInput, Section } from '../ui';
 import { useEdit } from './shared/editTraining';
 import { ProgressView } from './shared/ProgressView';
-import { CategoryFilter, StatusFilter, TrainingsTable, useReview } from './shared/trainings';
+import { CategoryFilter, StatusFilter, TrainingsTable, useReview, useTrainingList } from './shared/trainings';
 import { useYear, YearSelect } from './shared/year';
 
 export function Employee() {
   const id = Number(useParams().id);
   const [year] = useYear();
   const [allYears, setAllYears] = useState(false);
-  const [filters, setFilters] = useState<TrainingFilters>({});
-  const set = (change: object) => setFilters((f) => ({ ...f, ...change }));
   const progress = useProgress(year, id);
-  const trainings = useTrainings({ ...filters, user_id: id, year: allYears ? '' : year });
+  const { filters, setFilter: set, query, paging } = useTrainingList(
+    { user_id: id, year: allYears ? '' : year },
+    { section: 'treinamentos' },
+  );
   const { buttons, dialog } = useReview();
   const { editButton, editDialog } = useEdit();
 
@@ -44,7 +45,7 @@ export function Employee() {
         </Alert>
       )}
       <Async query={progress}>{(p) => <ProgressView progress={p} />}</Async>
-      <Section title="Treinamentos">
+      <Section id="treinamentos" title="Treinamentos">
         <Filters>
           <SearchInput placeholder="Nome do treinamento…" onSearch={(q) => set({ q })} />
           <CategoryFilter value={filters.category_id ?? ''} onChange={(category_id) => set({ category_id })} />
@@ -52,10 +53,11 @@ export function Employee() {
           <Checkbox label="todos os anos" checked={allYears} onChange={setAllYears} />
         </Filters>
       </Section>
-      <Async query={trainings}>
-        {(rows) => (
+      <Async query={query}>
+        {(data) => (
           <TrainingsTable
-            rows={rows}
+            rows={data.items}
+            paging={paging(data)}
             actions={(t) => (
               <Row align="end">
                 {editButton(t)}

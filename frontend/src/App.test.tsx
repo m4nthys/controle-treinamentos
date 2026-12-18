@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { queryClient } from './api/hooks';
-import type { Me, Training, User } from './api/types';
+import type { Me, Training, TrainingPage, User } from './api/types';
 import { App } from './App';
 import { cycleYearAfter } from './pages/shared/editTraining';
 import { FeedbackProvider } from './ui';
@@ -123,6 +123,24 @@ test('funcionários: páginas de 20, e mudar o filtro volta para a primeira', as
   fireEvent.change(screen.getByLabelText(/^Nome, e-mail/), { target: { value: 'pessoa 4' } });
   expect(await screen.findByText('6 funcionários')).toBeTruthy();
   expect(screen.queryByRole('navigation', { name: 'Paginação' })).toBeNull();
+});
+
+test('aprovações: trocar de página ou de filtro limpa a seleção', async () => {
+  const items = [{ id: 7, name: 'Curso', user_name: 'Bia', hours: 2, status: 'pending', category_key: 'ingles' }] as Training[];
+  const page: TrainingPage = { items, page: 1, pages: 3, page_size: 20, total: 41, all_pending: true, hours: 82 };
+  open({ '/me': [200, { ...person, role: 'manager' }], '/trainings/page': [200, page], '/categories': [200, []] });
+  fireEvent.click(await screen.findByRole('link', { name: /Aprovações/ }));
+  const select = async () => {
+    fireEvent.click(await screen.findByLabelText('Selecionar Curso, de Bia'));
+    expect(screen.getByText('1 selecionado(s)')).toBeTruthy();
+  };
+  await select();
+  fireEvent.click(screen.getByRole('button', { name: 'Página 2' }));
+  expect(screen.queryByText('1 selecionado(s)')).toBeNull();
+  await select();
+  fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText(/^Nome do treinamento/), { target: { value: 'x' } });
+  await vi.waitFor(() => expect(screen.queryByText('1 selecionado(s)')).toBeNull());
 });
 
 test('o botão de tema alterna entre claro e escuro e guarda a escolha', async () => {
