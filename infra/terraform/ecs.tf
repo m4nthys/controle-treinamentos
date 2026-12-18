@@ -1,5 +1,9 @@
-# API no ECS Fargate (ARM). O deploy (infra/deploy.ps1) publica a imagem :latest e força um novo
-# deploy do serviço; a task definition só muda quando este arquivo muda.
+# API no ECS Fargate (x86_64, a mesma arquitetura dos runners do GitLab que buildam a imagem).
+#
+# Quem publica é o GitLab CI (infra/ci-cd/scripts/deploy-ecs.sh): parte da revisão mais nova desta
+# task definition, troca só a imagem (tag = commit) e registra uma revisão nova para o service. Por
+# isso o service ignora mudanças de task_definition aqui: um apply não reverte o deploy, e uma mudança
+# neste arquivo (variáveis, CPU etc.) só entra no ar no próximo deploy do pipeline.
 
 resource "aws_ecr_repository" "app" {
   name = local.nome
@@ -49,7 +53,7 @@ resource "aws_ecs_task_definition" "app" {
   task_role_arn            = aws_iam_role.task.arn
 
   runtime_platform {
-    cpu_architecture        = "ARM64"
+    cpu_architecture        = "X86_64"
     operating_system_family = "LINUX"
   }
 
@@ -113,6 +117,10 @@ resource "aws_ecs_service" "app" {
     target_group_arn = aws_lb_target_group.app.arn
     container_name   = "app"
     container_port   = 8000
+  }
+
+  lifecycle {
+    ignore_changes = [task_definition] # quem troca a revisão é o pipeline
   }
 
   depends_on = [aws_lb_listener.http]

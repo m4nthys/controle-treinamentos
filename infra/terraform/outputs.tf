@@ -19,6 +19,11 @@ output "alarmes_topic_arn" {
   value = aws_sns_topic.alarmes.arn
 }
 
+# Usado pelo .gitlab-ci.yml (AWS_ROLE_ARN).
+output "ci_role_arn" {
+  value = aws_iam_role.ci.arn
+}
+
 # Usados por infra/criar-admin.ps1 (task avulsa com a mesma task definition da API).
 output "ecs_cluster" {
   value = aws_ecs_cluster.main.name

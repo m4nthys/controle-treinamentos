@@ -29,7 +29,7 @@ LEITURAS_POR_ARQUIVO = 2      # RH aprova + funcionário consulta
 FATOR_USO = USUARIOS / 500    # itens de tráfego foram dimensionados para 500 usuários
 
 VOLUMES = {
-    "fargate_vcpu": 0.5,           # vCPU por task (ARM); sugestão do docs/deploy-aws.md
+    "fargate_vcpu": 0.5,           # vCPU por task (x86_64); sugestão do docs/deploy-aws.md
     "fargate_gb": 1,               # GB de memória por task
     "fargate_tasks": 1,
     "alb_lcu_medio": 0.1,          # LCUs médias (tráfego baixo)
@@ -81,8 +81,8 @@ def itens(robusto):
         ("Front", "AmazonCloudFront", "US-DataTransfer-Out-Bytes", "", v["cloudfront_gb"]),
         ("Front", "AmazonCloudFront", "US-Requests-Tier2-HTTPS", "", v["cloudfront_requests"]),
         ("Front", "AmazonS3", "TimedStorage-ByteHrs", "", v["s3_site_gb"]),
-        ("Back", "AmazonECS", "USE1-Fargate-ARM-vCPU-Hours:perCPU", "", v["fargate_vcpu"] * v["fargate_tasks"] * HORAS_MES),
-        ("Back", "AmazonECS", "USE1-Fargate-ARM-GB-Hours", "", v["fargate_gb"] * v["fargate_tasks"] * HORAS_MES),
+        ("Back", "AmazonECS", "USE1-Fargate-vCPU-Hours:perCPU", "", v["fargate_vcpu"] * v["fargate_tasks"] * HORAS_MES),
+        ("Back", "AmazonECS", "USE1-Fargate-GB-Hours", "", v["fargate_gb"] * v["fargate_tasks"] * HORAS_MES),
         ("Back", "AWSELB", "LoadBalancerUsage", "LoadBalancing:Application", HORAS_MES),
         ("Back", "AWSELB", "LCUUsage", "LoadBalancing:Application", v["alb_lcu_medio"] * HORAS_MES),
         ("Back", "AmazonVPC", "USE1-PublicIPv4:InUseAddress", "", v["fargate_tasks"] * HORAS_MES),
