@@ -1,4 +1,61 @@
-stages: [test, deploy]
+# Controle de Treinamentos: CI/CD
+#
+# - Merge requests e outras branches: testes + build da imagem da API (sem push, sem deploy).
+# - main: testes + build e push da imagem no ECR (tag = commit e latest) + deploy no ambiente dev
+#   da AWS (API no ECS, telas no S3/CloudFront) + demo do protótipo no GitLab Pages.
+#   Não há promoção de imagem: com um único ambiente, cada merge na main gera um build novo.
+#
+# Cada job só roda quando muda o que ele usa (rules: changes). A lógica de build e deploy fica em
+# infra/ci-cd/scripts/. Mudanças em infra/terraform/ são aplicadas à mão (infra/README.md).
+#
+# AWS por OIDC, sem access key guardada no GitLab: o job recebe um token (id_tokens) e o AWS CLI
+# assume a role treinamentos-dev-ci (infra/terraform/cicd.tf), que só aceita a main deste projeto.
+# Mesmo modelo do HubBench (talent-hub-backend).
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+stages: [test, build, deploy]
+
+variables:
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ACCOUNT_ID: "974328657193"
+  # Nomes vindos do Terraform (infra/terraform/outputs.tf); nenhum é segredo.
+  ROLE_CI: arn:aws:iam::974328657193:role/treinamentos-dev-ci
+  ECR_REGISTRY: ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+  ECR_REPO: ${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/treinamentos-dev
+  ECS_CLUSTER: treinamentos-dev
+  ECS_SERVICE: treinamentos-dev
+  TASK_FAMILY: treinamentos-dev
+  SITE_BUCKET: treinamentos-dev-site-974328657193
+  CF_DISTRIBUTION: E2F75PSOPD37   # d1gq7z75twtlw.cloudfront.net
+  IMAGE_TAG: ${CI_COMMIT_SHORT_SHA}
+  SCRIPTS: infra/ci-cd/scripts
+
+# O que cada parte usa (para rules: changes).
+.changes:
+  api: &api-changes [backend/**/*, infra/ci-cd/**/*, .gitlab-ci.yml]
+  front: &front-changes [frontend/**/*, infra/ci-cd/**/*, .gitlab-ci.yml]
+
+# Credenciais da AWS via OIDC: o AWS CLI lê AWS_ROLE_ARN + AWS_WEB_IDENTITY_TOKEN_FILE e chama
+# sts:AssumeRoleWithWebIdentity sozinho.
+.aws-oidc:
+  id_tokens:
+    AWS_ID_TOKEN:
+      aud: https://gitlab.dev.monitoralabs.com   # = audience do provedor OIDC da conta (compartilhado)
+  variables:
+    AWS_ROLE_ARN: $ROLE_CI
+  before_script:
+    - echo "$AWS_ID_TOKEN" > /tmp/web-identity-token
+    - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/web-identity-token
+    - export AWS_ROLE_SESSION_NAME="gitlab-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+
+# --- Testes ---
 
 # Testes do backend com um PostgreSQL de verdade.
 backend:
@@ -17,10 +74,12 @@ backend:
     - cd backend
     - uv sync --locked
     - uv run ruff check .
+    - uv run ruff format --check .
     - uv run pytest -q
   rules:
     - changes: [backend/**/*, .gitlab-ci.yml]
 
+# Checagem e build das telas. O dist/ gerado aqui é o que o deploy-front publica.
 frontend:
   stage: test
   image: node:24-alpine
@@ -33,7 +92,71 @@ frontend:
     paths: [frontend/dist]
     expire_in: 1 week
   rules:
-    - changes: [frontend/**/*, .gitlab-ci.yml]
+    - changes: *front-changes
+
+# --- Build ---
+
+build-image:
+  stage: build
+  extends: .aws-oidc
+  image: docker:27.3.1
+  needs:
+    - job: backend
+      optional: true   # não roda quando só mudou infra/ci-cd/
+  # Sem services: o runner (Kubernetes executor) já injeta um dind ("docker") em todo job, com TLS
+  # na 2376 e certificados do cliente em /certs/client. Um 2º dind disputaria a porta no mesmo pod.
+  # O runner define DOCKER_HOST=tcp://docker:2375, que não responde: por isso o override abaixo.
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+    PUSH_IMAGE: "false"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *api-changes
+      variables:
+        PUSH_IMAGE: "true"
+    - changes: *api-changes
+  script:
+    # --upgrade expat: a imagem docker:27.3.1 traz uma libexpat antiga e o aws-cli quebra sem ela.
+    # Instala também nos MRs: assim o MR já confirma que o aws-cli funciona.
+    - apk add --no-cache --upgrade expat aws-cli
+    - sh $SCRIPTS/build-image.sh
+
+# --- Deploy (só na main) ---
+
+deploy-api:
+  stage: deploy
+  extends: .aws-oidc
+  image: alpine:3.22
+  needs: [build-image]
+  resource_group: aws-dev-api   # um deploy da API por vez
+  environment:
+    name: dev
+    url: https://d1gq7z75twtlw.cloudfront.net
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *api-changes
+  script:
+    - apk add --no-cache aws-cli jq
+    - sh $SCRIPTS/deploy-ecs.sh "$ECR_REPO:$IMAGE_TAG"
+
+deploy-front:
+  stage: deploy
+  extends: .aws-oidc
+  image: alpine:3.22
+  needs: [frontend]
+  resource_group: aws-dev-front   # um deploy das telas por vez
+  environment:
+    name: dev
+    url: https://d1gq7z75twtlw.cloudfront.net
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: *front-changes
+  script:
+    - apk add --no-cache aws-cli
+    - sh $SCRIPTS/deploy-front.sh
 
 # Publica a demo do protótipo (pasta prototipo/public) no GitLab Pages a cada push na main.
 # A API é simulada no navegador (prototipo/public/mock-api.js).

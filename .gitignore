@@ -20,3 +20,10 @@ backend/.dev/
 !frontend/public/brand/*.png
 !MarlabsIcons/*.png
 .claude/settings.local.json
+
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
