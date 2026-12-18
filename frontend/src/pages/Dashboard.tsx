@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import { useOverview } from '../api/hooks';
 import type { EmployeeProgress, Overview } from '../api/types';
-import { currentYear, cycleText, formatHours, plural } from '../lib/format';
+import { cycleText, formatHours, plural } from '../lib/format';
 import {
   Async,
   BarList,
@@ -183,9 +183,7 @@ function Monthly({ data: { year, monthly } }: { data: Overview }) {
       <MonthChart
         values={monthly}
         format={formatHours}
-        describe={(month, value) => `${month}/${year}: ${value} MDUs aprovados`}
-        highlight={year === currentYear() ? new Date().getMonth() : 11}
-      />
+        describe={(month, value) => `${month}/${year}: ${value} MDUs aprovados`}      />
     </Card>
   );
 }

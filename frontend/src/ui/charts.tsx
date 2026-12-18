@@ -145,13 +145,10 @@ export function MonthChart({
   values,
   format,
   describe,
-  highlight,
 }: {
   values: number[];
   format: (value: number) => string;
   describe: (month: string, value: string) => string;
-  /** Mês (0 a 11) com o valor escrito, além do maior. */
-  highlight: number;
 }) {
   const { bind, tooltip } = useTooltip();
   const max = Math.max(...values, 1);
@@ -160,7 +157,7 @@ export function MonthChart({
       <div className="vbars">
         {values.map((value, i) => (
           <div key={MONTHS[i]} className="vbar" role="img" {...bind(describe(MONTHS[i], format(value)))}>
-            {value > 0 && (value === max || i === highlight) && <span className="vbar-value">{format(value)}</span>}
+            {value > 0 && <span className="vbar-value">{format(value)}</span>}
             <div className="vbar-fill" style={{ height: percent(value, max) }} />
           </div>
         ))}
