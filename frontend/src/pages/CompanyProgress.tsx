@@ -19,6 +19,7 @@ import {
   Soft,
   Table,
   TextLink,
+  usePages,
   type Column,
 } from '../ui';
 import { useYear, YearSelect } from './shared/year';
@@ -56,6 +57,7 @@ export function CompanyProgress() {
         {(data) => (
           <Matrix
             data={data}
+            filters={[year, search, situation]}
             rows={data.employees.filter((e) => matches(search, e.name, e.email) && SITUATIONS[situation][1](e))}
           />
         )}
@@ -64,8 +66,9 @@ export function CompanyProgress() {
   );
 }
 
-function Matrix({ data, rows }: { data: Overview; rows: EmployeeProgress[] }) {
+function Matrix({ data, rows, filters }: { data: Overview; rows: EmployeeProgress[]; filters: unknown[] }) {
   const navigate = useNavigate();
+  const { items, range, pagination } = usePages(rows, filters);
   const columns: Column<EmployeeProgress>[] = [
     {
       header: 'Funcionário',
@@ -105,18 +108,20 @@ function Matrix({ data, rows }: { data: Overview; rows: EmployeeProgress[] }) {
   return (
     <Table
       columns={columns}
-      rows={rows}
+      rows={items}
       rowKey={(e) => e.id}
       onRowClick={(e) => navigate(`/funcionario/${e.id}`)}
       empty="Nenhum funcionário encontrado."
       footer={
         <>
           <span>
+            {range}
             {plural(rows.length, 'funcionário', 'funcionários')} · {met} com a meta anual cumprida · {cycleText(data.year)}
           </span>
           <span>Clique em um funcionário para ver o detalhe</span>
         </>
       }
+      pagination={pagination}
     />
   );
 }

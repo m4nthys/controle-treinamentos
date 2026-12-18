@@ -28,6 +28,7 @@ import {
   TextField,
   Two,
   useFeedback,
+  usePages,
 } from '../ui';
 import { PasswordsModal } from './shared/passwords';
 
@@ -101,6 +102,7 @@ function PeopleList({
   const rows = users.filter(
     (u) => VIEWS[view][1](u) && (!team || u.team === team) && matches(search, u.name, u.email, u.job_title, u.manager),
   );
+  const { items, range, pagination } = usePages(rows, [view, search, team]);
   const resettable = view === 'pending' ? rows.filter((u) => !u.reset_password_problem) : [];
 
   const attempt = (action: () => Promise<void>) =>
@@ -161,11 +163,12 @@ function PeopleList({
         </Alert>
       )}
       <Table
-        rows={rows}
+        rows={items}
         rowKey={(u) => u.id}
         isDimmed={(u) => !u.active}
         empty="Nenhum funcionário encontrado."
-        footer={plural(rows.length, 'funcionário', 'funcionários')}
+        footer={range + plural(rows.length, 'funcionário', 'funcionários')}
+        pagination={pagination}
         columns={[
           {
             header: 'Funcionário',

@@ -15,6 +15,7 @@ export function Table<T>({
   rowKey,
   empty = 'Nenhum registro encontrado.',
   footer,
+  pagination,
   limitHeight,
   onRowClick,
   isSelected,
@@ -25,6 +26,7 @@ export function Table<T>({
   rowKey: (row: T, index: number) => string | number;
   empty?: ReactNode;
   footer?: ReactNode;
+  pagination?: ReactNode;
   limitHeight?: boolean;
   onRowClick?: (row: T) => void;
   isSelected?: (row: T) => boolean;
@@ -71,6 +73,7 @@ export function Table<T>({
         </table>
       </div>
       {footer && <div className="table-foot">{footer}</div>}
+      {pagination}
     </div>
   );
 }

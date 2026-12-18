@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { queryClient } from './api/hooks';
-import type { Me, Training } from './api/types';
+import type { Me, Training, User } from './api/types';
 import { App } from './App';
 import { cycleYearAfter } from './pages/shared/editTraining';
 import { FeedbackProvider } from './ui';
@@ -94,6 +94,35 @@ test('páginas à mostra na paginação', () => {
   expect(pageItems(4, 15)).toEqual([1, null, 3, 4, 5, null, 15]);
   expect(pageItems(8, 15)).toEqual([1, null, 7, 8, 9, null, 15]);
   expect(pageItems(15, 15)).toEqual([1, null, 11, 12, 13, 14, 15]);
+});
+
+test('funcionários: páginas de 20, e mudar o filtro volta para a primeira', async () => {
+  const users = Array.from({ length: 45 }, (_, i) => ({
+    id: i + 1,
+    name: `Pessoa ${String(i + 1).padStart(2, '0')}`,
+    email: `p${i + 1}@x.com`,
+    role: 'employee',
+    team: i < 25 ? 'Dados' : 'Nuvem',
+    active: true,
+  })) as User[];
+  open({ '/me': [200, { ...person, role: 'manager' }], '/users': [200, users] });
+  fireEvent.click(await screen.findByRole('link', { name: /Funcionários e acesso/ }));
+  await screen.findByText('1–20 de 45 funcionários');
+  const team = (value: string) => fireEvent.change(screen.getByLabelText('Time'), { target: { value } });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Página 3' }));
+  expect(screen.getByText('41–45 de 45 funcionários')).toBeTruthy();
+  expect(screen.getByText('Pessoa 45')).toBeTruthy();
+  expect(screen.queryByText('Pessoa 01')).toBeNull();
+
+  team('Dados');
+  expect(screen.getByText('1–20 de 25 funcionários')).toBeTruthy();
+  team('');
+  expect(screen.getByText('1–20 de 45 funcionários')).toBeTruthy(); // não volta para a página 3
+
+  fireEvent.change(screen.getByLabelText(/^Nome, e-mail/), { target: { value: 'pessoa 4' } });
+  expect(await screen.findByText('6 funcionários')).toBeTruthy();
+  expect(screen.queryByRole('navigation', { name: 'Paginação' })).toBeNull();
 });
 
 test('o botão de tema alterna entre claro e escuro e guarda a escolha', async () => {
