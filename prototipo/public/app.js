@@ -1157,7 +1157,7 @@ async function vPeopleImport(main) {
     <div id="preview" class="section"></div>`;
   $('#tpl').onclick = async () => {
     const rows = (await api('/api/users')).filter((u) => u.active);
-    download('funcionarios.csv', toCsv(['FUNCIONARIO', 'CARGOOATUAL', 'EMAIL', 'DEPARTAMENTO'], rows.map((u) => [u.name, u.job_title, u.email, u.team])));
+    download('funcionarios.csv', toCsv(['FUNCIONARIO', 'CODSITUACAO', 'CARGOOATUAL', 'EMAIL', 'LIDER', 'GESTOR', 'DEPARTAMENTO'], rows.map((u) => [u.name, '', u.job_title, u.email, u.manager, u.manager, u.team])));
   };
   const KIND = { new: ['good', 'Novo'], updated: ['info', 'Atualizado'], reactivated: ['good', 'Reativado'], unchanged: ['neutral', 'Sem alteração'], deactivate: ['bad', 'Desativar'], error: ['bad', 'Erro'] };
   const ORDER = ['error', 'new', 'reactivated', 'updated', 'unchanged'];

@@ -67,8 +67,8 @@ export function ImportPeople() {
     downloadCsv(
       'funcionarios.csv',
       toCsv(
-        ['FUNCIONARIO', 'CARGOOATUAL', 'EMAIL', 'DEPARTAMENTO'],
-        (users ?? []).filter((u) => u.active).map((u) => [u.name, u.job_title, u.email, u.team]),
+        ['FUNCIONARIO', 'CODSITUACAO', 'CARGOOATUAL', 'EMAIL', 'LIDER', 'GESTOR', 'DEPARTAMENTO'],
+        (users ?? []).filter((u) => u.active).map((u) => [u.name, '', u.job_title, u.email, u.manager, u.manager, u.team]),
       ),
     );
   return (
