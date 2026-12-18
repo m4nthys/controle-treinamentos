@@ -3,10 +3,10 @@ from datetime import date
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, UploadFile
+from fastapi import APIRouter, Depends, Form, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import extract, or_, select, update
+from sqlalchemy import Select, extract, func, or_, select, update
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from ..clock import company_date, now, today
@@ -24,6 +24,7 @@ from .users import all_users
 router = APIRouter(prefix="/trainings", tags=["Treinamentos"])
 
 LIST_LIMIT = 2000
+PAGE_SIZE = 20
 VIEW_FIELDS = (
     "id", "user_id", "category_id", "name", "institution", "description", "hours", "completion_date", "cycle_date",
     "status", "rejection_reason", "source", "cert_name", "created_at", "reviewed_at",
@@ -135,10 +136,8 @@ def training_view(t: Training) -> dict[str, Any]:
     }
 
 
-@router.get("")
-def list_trainings(
+def filtered_trainings(
     me: Me,
-    db: Db,
     scope: str = "",
     user_id: int | None = None,
     active_only: bool = False,
@@ -153,17 +152,7 @@ def list_trainings(
     everyone = scope == "all"
     if everyone or (user_id and user_id != me.id):
         require_manager(me)
-    query = (
-        select(Training)
-        .join(Training.user)
-        .options(
-            contains_eager(Training.user),
-            joinedload(Training.category),
-            joinedload(Training.creator),
-            joinedload(Training.reviewer),
-        )
-        .limit(LIST_LIMIT)
-    )
+    query = select(Training).join(Training.user)
     if user_id or not everyone:
         query = query.where(Training.user_id == (user_id or me.id))
     if active_only:
@@ -181,10 +170,52 @@ def list_trainings(
     if who := employee.strip():
         query = query.where(or_(User.name.icontains(who, autoescape=True), User.email.icontains(who, autoescape=True)))
     if status == "pending":
-        query = query.order_by(Training.created_at, Training.id)
-    else:
-        query = query.order_by(Training.cycle_date.desc(), Training.id.desc())
+        return query.order_by(Training.created_at, Training.id)
+    return query.order_by(Training.cycle_date.desc(), Training.id.desc())
+
+
+FilteredTrainings = Annotated[Select[tuple[Training]], Depends(filtered_trainings)]
+
+
+def training_views(db: Session, query: Select[tuple[Training]]) -> list[dict[str, Any]]:
+    query = query.options(
+        contains_eager(Training.user),
+        joinedload(Training.category),
+        joinedload(Training.creator),
+        joinedload(Training.reviewer),
+    )
     return [training_view(t) for t in db.scalars(query)]
+
+
+@router.get("")
+def list_trainings(query: FilteredTrainings, db: Db):
+    return training_views(db, query.limit(LIST_LIMIT))
+
+
+@router.get("/page")
+def page_of_trainings(query: FilteredTrainings, db: Db, page: Annotated[int, Query(ge=1)] = 1):
+    """Uma página da lista. Os totais são de tudo o que os filtros encontram, não só da página."""
+    approved, pending = Training.status == "approved", Training.status == "pending"
+    total, total_pending, approved_hours, pending_hours = db.execute(
+        query.order_by(None).with_only_columns(
+            func.count(),
+            func.count().filter(pending),
+            func.coalesce(func.sum(Training.hours).filter(approved), 0),
+            func.coalesce(func.sum(Training.hours).filter(pending), 0),
+        )
+    ).one()
+    pages = max(1, -(-total // PAGE_SIZE))
+    page = min(page, pages)  # a última página pode sumir, por exemplo ao excluir o único item dela
+    all_pending = total_pending == total
+    return {
+        "items": training_views(db, query.limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)),
+        "page": page,
+        "pages": pages,
+        "page_size": PAGE_SIZE,
+        "total": total,
+        "all_pending": all_pending,
+        "hours": float(pending_hours if all_pending else approved_hours),
+    }
 
 
 @router.post("")
