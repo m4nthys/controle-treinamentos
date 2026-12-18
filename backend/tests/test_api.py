@@ -220,6 +220,36 @@ def test_admin_is_launch_and_import_target(db, manager):
     assert {t["name"] for t in mine} == {"Para todos", "Importado"}
 
 
+def test_only_management_sees_who_did_it(db, employee, manager, admin):
+    """Quem importou, lançou, aprovou, recusou ou editou fica gravado, mas o funcionário não recebe o nome."""
+    ana, carla = user_id(db, "ana.souza"), "Carla Mendes"
+    row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Inglês", "course": "Autoria 1", "hours": "3"}
+    ok(manager.post("/api/trainings/import", json={"rows": [row], "commit": True}))
+    ok(manager.post("/api/trainings/batch", data=FORM | {"name": "Autoria 2", "user_ids": [str(ana)]}))
+    sent = [
+        ok(employee.post("/api/trainings", data=FORM | {"name": f"Autoria {n}"}, files={"file": PDF}))["id"]
+        for n in (3, 4)
+    ]
+    ok(manager.post("/api/trainings/approve", json={"ids": sent[:1]}))
+    ok(manager.post("/api/trainings/reject", json={"ids": sent[1:], "reason": "Certificado ilegível."}))
+    ok(edit(manager, sent[0], name="Autoria 3", hours="2"))
+
+    def names(client, **params):
+        params |= {"q": "Autoria"}
+        listed = ok(client.get("/api/trainings", params=params))
+        assert ok(client.get("/api/trainings/page", params=params))["items"] == listed
+        return {t["name"][-1]: (t["creator_name"], t["reviewer_name"]) for t in listed}
+
+    assert names(employee) == dict.fromkeys("1234", (None, None))
+    seen = {"1": (carla, carla), "2": (carla, carla), "3": ("Ana Souza", carla), "4": ("Ana Souza", carla)}
+    assert names(manager, scope="all") == names(admin, scope="all") == seen
+
+    url = f"/api/trainings/{sent[0]}/changes"
+    [hidden], [full] = ok(employee.get(url)), ok(manager.get(url))
+    assert (hidden["author_name"], full["author_name"]) == (None, carla)
+    assert hidden["fields"] == full["fields"] and hidden["changed_at"] == full["changed_at"]
+
+
 def test_too_large_upload(employee):
     big = ("grande.pdf", b"%PDF-" + b"0" * (10 * 1024 * 1024), "application/pdf")
     fails(employee.post("/api/trainings", data=FORM, files={"file": big}), 413, "10 MB")
@@ -371,7 +401,7 @@ def test_edit_updates_progress_and_keeps_history(employee, manager, admin, login
     assert ok(employee.get("/api/progress?year=2026"))["totals"]["approved"] == counted + 1.75
 
     url = f"/api/trainings/{new_id}/changes"
-    last, first = ok(employee.get(url))
+    last, first = ok(manager.get(url))
     assert last["fields"] == [{"field": "name", "from": "Curso novo", "to": "Corrigido"}]
     assert first["author_name"] == "Carla Mendes"
     assert first["fields"] == [

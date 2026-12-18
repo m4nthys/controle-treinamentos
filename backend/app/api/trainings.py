@@ -123,7 +123,8 @@ def approved_by(manager: User, source: str) -> dict[str, Any]:
     }
 
 
-def training_view(t: Training) -> dict[str, Any]:
+def training_view(t: Training, me: User) -> dict[str, Any]:
+    show_names = is_manager(me)  # quem lançou e quem analisou fica gravado, mas só a gestão vê
     return {f: getattr(t, f) for f in VIEW_FIELDS} | {
         "has_cert": t.cert_key is not None,
         "user_name": t.user.name,
@@ -131,8 +132,8 @@ def training_view(t: Training) -> dict[str, Any]:
         "user_active": t.user.active,
         "category_key": t.category.key,
         "category_name": t.category.name,
-        "creator_name": t.creator.name if t.creator else None,
-        "reviewer_name": t.reviewer.name if t.reviewer else None,
+        "creator_name": t.creator.name if t.creator and show_names else None,
+        "reviewer_name": t.reviewer.name if t.reviewer and show_names else None,
     }
 
 
@@ -177,23 +178,23 @@ def filtered_trainings(
 FilteredTrainings = Annotated[Select[tuple[Training]], Depends(filtered_trainings)]
 
 
-def training_views(db: Session, query: Select[tuple[Training]]) -> list[dict[str, Any]]:
+def training_views(db: Session, me: User, query: Select[tuple[Training]]) -> list[dict[str, Any]]:
     query = query.options(
         contains_eager(Training.user),
         joinedload(Training.category),
         joinedload(Training.creator),
         joinedload(Training.reviewer),
     )
-    return [training_view(t) for t in db.scalars(query)]
+    return [training_view(t, me) for t in db.scalars(query)]
 
 
 @router.get("")
-def list_trainings(query: FilteredTrainings, db: Db):
-    return training_views(db, query.limit(LIST_LIMIT))
+def list_trainings(query: FilteredTrainings, me: Me, db: Db):
+    return training_views(db, me, query.limit(LIST_LIMIT))
 
 
 @router.get("/page")
-def page_of_trainings(query: FilteredTrainings, db: Db, page: Annotated[int, Query(ge=1)] = 1):
+def page_of_trainings(query: FilteredTrainings, me: Me, db: Db, page: Annotated[int, Query(ge=1)] = 1):
     """Uma página da lista. Os totais são de tudo o que os filtros encontram, não só da página."""
     approved, pending = Training.status == "approved", Training.status == "pending"
     total, total_pending, approved_hours, pending_hours = db.execute(
@@ -208,7 +209,7 @@ def page_of_trainings(query: FilteredTrainings, db: Db, page: Annotated[int, Que
     page = min(page, pages)  # a última página pode sumir, por exemplo ao excluir o único item dela
     all_pending = total_pending == total
     return {
-        "items": training_views(db, query.limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)),
+        "items": training_views(db, me, query.limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)),
         "page": page,
         "pages": pages,
         "page_size": PAGE_SIZE,
@@ -355,7 +356,7 @@ def update_training(training_id: int, body: TrainingData, me: Manager, db: Db):
 
 @router.get("/{training_id}/changes")
 def list_changes(training_id: int, me: Me, db: Db):
-    """Histórico de edições, da mais nova para a mais antiga. A própria pessoa também vê."""
+    """Histórico de edições, da mais nova para a mais antiga. A própria pessoa também vê, sem o nome de quem editou."""
     training = db.get(Training, training_id)
     if not training:
         raise not_found()
@@ -368,7 +369,12 @@ def list_changes(training_id: int, me: Me, db: Db):
         .order_by(TrainingChange.id.desc())
     )
     return [
-        {"id": c.id, "changed_at": c.changed_at, "author_name": c.author.name, "fields": c.fields}
+        {
+            "id": c.id,
+            "changed_at": c.changed_at,
+            "author_name": c.author.name if is_manager(me) else None,
+            "fields": c.fields,
+        }
         for c in db.scalars(query)
     ]
 

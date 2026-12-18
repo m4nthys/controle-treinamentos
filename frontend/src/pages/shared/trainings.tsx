@@ -240,10 +240,10 @@ function TrainingDetail({ training: t, onClose }: { training: Training; onClose:
             'Status',
             <Row>
               <StatusPill status={t.status} />
-              {t.reviewer_name && t.source === 'employee' && (
+              {t.reviewed_at && t.source === 'employee' && (
                 <Small>
                   <Soft>
-                    por {t.reviewer_name} em {formatDateTime(t.reviewed_at)}
+                    {t.reviewer_name && `por ${t.reviewer_name} `}em {formatDateTime(t.reviewed_at)}
                   </Soft>
                 </Small>
               )}

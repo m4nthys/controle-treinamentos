@@ -58,7 +58,8 @@ function EditModal({ training: t, onClose }: { training: Training; onClose: () =
     >
       <Form id="editar" onSubmit={submit}>
         <Muted>
-          Treinamento de <b>{t.user_name}</b>. A alteração fica registrada no histórico, que o funcionário também vê.
+          Treinamento de <b>{t.user_name}</b>. A alteração fica registrada no histórico. O funcionário vê o que
+          mudou, mas não quem alterou.
         </Muted>
         <TrainingFields draft={draft} onChange={setDraft} byHr={t.source !== 'employee'} withoutFile />
         {/* enquanto o ano é digitado, o campo passa por valores como 0002 */}
@@ -102,7 +103,8 @@ export function TrainingHistory({ trainingId }: { trainingId: number }) {
         <Stack key={c.id} size="sm">
           <Small>
             <Soft>
-              {formatDateTime(c.changed_at)} por {c.author_name}
+              {formatDateTime(c.changed_at)}
+              {c.author_name && ` por ${c.author_name}`}
             </Soft>
           </Small>
           {c.fields.map((f) => (
