@@ -39,7 +39,7 @@ export function CompanyProgress() {
   const [situation, setSituation] = useState<Situation>('');
   return (
     <Page
-      title="Progresso da empresa"
+      title="Progresso individual"
       subtitle="Situação de cada funcionário ativo na meta anual e no mínimo/máximo de cada categoria."
       actions={<YearSelect years={overview.data?.years} />}
     >

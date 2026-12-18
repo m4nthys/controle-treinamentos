@@ -24,7 +24,7 @@ export function Employee() {
   const details = user && [user.email, user.job_title, user.team, user.manager && `Gestor: ${user.manager}`];
   return (
     <Page
-      back={{ to: '/funcionarios', label: 'Progresso da empresa' }}
+      back={{ to: '/funcionarios', label: 'Progresso individual' }}
       title={user?.name ?? '…'}
       subtitle={details?.filter(Boolean).join(' · ')}
       actions={

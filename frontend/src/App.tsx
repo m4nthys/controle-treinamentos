@@ -56,7 +56,7 @@ function navGroups(me: Me): NavGroup[] {
     title: 'Gestão do RH',
     items: [
       { to: '/painel', label: 'Painel geral', icon: 'painel' },
-      { to: '/funcionarios', label: 'Progresso da empresa', icon: 'grafico' },
+      { to: '/funcionarios', label: 'Progresso individual', icon: 'grafico' },
       { to: '/aprovacoes', label: 'Aprovações', icon: 'aprovar', badge: me.approvals },
       { to: '/lancar', label: 'Lançar treinamento', icon: 'adicionar' },
       { to: '/todos', label: 'Todos os treinamentos', icon: 'lista' },

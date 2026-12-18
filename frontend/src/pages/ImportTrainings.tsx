@@ -89,6 +89,7 @@ export function ImportTrainings() {
   };
   return (
     <Page
+      back={{ to: '/todos', label: 'Todos os treinamentos' }}
       title="Importar treinamentos"
       subtitle="Carga em massa de treinamentos já realizados (ex.: o histórico exportado do Pipefy). Os itens importados entram como aprovados."
       actions={
