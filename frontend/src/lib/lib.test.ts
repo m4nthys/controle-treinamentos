@@ -19,7 +19,17 @@ test('lê a planilha .xlsx de treinamentos', async () => {
 
 test('lê a planilha .xlsx de funcionários', async () => {
   const records = await example('planilha-exemplo-funcionarios.xlsx', PEOPLE_FIELDS);
-  expect(Object.keys(records[0]).sort()).toEqual(['email', 'job_title', 'line', 'manager', 'name', 'team']);
+  expect(Object.keys(records[0]).sort()).toEqual(['email', 'job_title', 'line', 'name', 'team']);
+});
+
+test('colunas da planilha do RH: líder, gestor e situação são ignorados', () => {
+  const header = [['FUNCIONARIO', 'CODSITUACAO', 'CARGOOATUAL', 'EMAIL', 'LIDER', 'GESTOR', 'DEPARTAMENTO']];
+  expect(mapColumns(header, PEOPLE_FIELDS, 2)?.map).toEqual({
+    name: 0,
+    job_title: 2,
+    email: 3,
+    team: 6,
+  });
 });
 
 test('CSV: separador, aspas e número da linha com linhas em branco', () => {
@@ -33,7 +43,7 @@ test('CSV: separador, aspas e número da linha com linhas em branco', () => {
 
 test('colunas: "Nome do gestor" não é confundida com "Nome"', () => {
   const header = [['Nome do gestor', 'E-mail do gestor', 'Nome', 'E-mail', 'Função', 'Equipe']];
-  expect(mapColumns(header, PEOPLE_FIELDS, 2)?.map).toEqual({ manager: 0, name: 2, email: 3, job_title: 4, team: 5 });
+  expect(mapColumns(header, PEOPLE_FIELDS, 2)?.map).toEqual({ name: 2, email: 3, job_title: 4, team: 5 });
   expect(mapColumns([['qualquer', 'coisa']], PEOPLE_FIELDS, 2)).toBeNull();
 });
 

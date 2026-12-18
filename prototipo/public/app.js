@@ -187,7 +187,7 @@ function renderLogin() {
       <div id="l-err"></div>
       <button class="btn primary block" id="l-go" type="submit">Entrar</button>
     </form>
-    <p class="muted small" style="margin:14px 0 0">Primeiro acesso ou esqueceu a senha? Peça uma senha provisória a um gestor do RH.</p>
+    <p class="muted small" style="margin:14px 0 0">Primeiro acesso ou esqueceu a senha? Cheque o e-mail enviado pelo RH com suas credenciais.</p>
     ${S.sample ? `<div class="login-demo"><div class="label">Contas de exemplo</div>
       <div class="opts">${DEMO_ACCOUNTS.map((u) => `<button class="opt" type="button" data-email="${u.email}"><span class="avatar">${initials(u.name)}</span><span><b>${esc(u.name)}</b><br><span class="muted small">${esc(u.hint)}</span></span></button>`).join('')}</div>
       <p class="muted small" style="margin:10px 0 0">Clique para entrar, ou use a senha <b>${DEMO_PASSWORD}</b> com o e-mail de qualquer funcionário do exemplo.${S.demo ? ' Os dados são fictícios e ficam só neste navegador.' : ''}</p>
@@ -1149,7 +1149,7 @@ async function vPeopleImport(main) {
     <button class="btn" id="tpl">${icon('baixar', 16)} Baixar planilha atual</button></div>
     <div class="split"><div class="card"><h2>1. Escolha o arquivo</h2><div id="drop"></div><div id="cols" style="margin-top:14px"></div></div>
     <div class="card"><h2>Como funciona</h2><ul class="muted" style="padding-left:18px;line-height:1.7;margin:0">
-      <li>Colunas: <b>Nome, E-mail, Cargo, Gestor e Time</b>, em .xlsx (primeira aba) ou .csv.</li>
+      <li>Colunas: <b>Funcionário, E-mail, Cargo e Departamento</b>, em .xlsx (primeira aba) ou .csv. Outras colunas (situação, líder, gestor) são ignoradas.</li>
       <li>Quem já está cadastrado é encontrado pelo e-mail e atualizado com os dados da planilha.</li>
       <li>Quem é novo recebe uma senha provisória.</li>
       <li>Quem <b>não está na planilha é desativado</b> (desligamento). Por isso, envie sempre a lista completa.</li>
@@ -1157,7 +1157,7 @@ async function vPeopleImport(main) {
     <div id="preview" class="section"></div>`;
   $('#tpl').onclick = async () => {
     const rows = (await api('/api/users')).filter((u) => u.active);
-    download('funcionarios.csv', toCsv(Object.values(PERSON_FIELDS), rows.map((u) => Object.keys(PERSON_FIELDS).map((f) => u[f]))));
+    download('funcionarios.csv', toCsv(['FUNCIONARIO', 'CARGOOATUAL', 'EMAIL', 'DEPARTAMENTO'], rows.map((u) => [u.name, u.job_title, u.email, u.team])));
   };
   const KIND = { new: ['good', 'Novo'], updated: ['info', 'Atualizado'], reactivated: ['good', 'Reativado'], unchanged: ['neutral', 'Sem alteração'], deactivate: ['bad', 'Desativar'], error: ['bad', 'Erro'] };
   const ORDER = ['error', 'new', 'reactivated', 'updated', 'unchanged'];
@@ -1220,7 +1220,7 @@ async function vPeopleImport(main) {
     try {
       const rows = await readSheet(file);
       const cols = mapColumns(rows, PEOPLE_FIELDS, 2);
-      if (!cols) throw new Error('Não encontrei a linha de cabeçalho. A primeira linha precisa ter as colunas Nome, E-mail, Cargo, Gestor e Time.');
+      if (!cols) throw new Error('Não encontrei a linha de cabeçalho. A primeira linha precisa ter as colunas Funcionário, E-mail, Cargo e Departamento.');
       $('#cols').innerHTML = `<div class="label" style="margin-bottom:6px">Colunas reconhecidas</div><div class="chips">${Object.entries(PERSON_FIELDS).map(([k, l]) => cols.map[k] != null ? `<span class="chip">✓ ${l}: <b>${esc(rows[cols.headerRow][cols.map[k]])}</b></span>` : `<span class="chip miss">${l}: não encontrada${k === 'name' || k === 'email' ? '' : ', não será alterada'}</span>`).join('')}</div>`;
       const missing = ['name', 'email'].filter((f) => cols.map[f] == null);
       if (missing.length) throw new Error('Coluna obrigatória não encontrada: ' + missing.map((f) => PERSON_FIELDS[f]).join(', ') + '.');

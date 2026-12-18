@@ -171,13 +171,13 @@ export const TRAINING_FIELDS: SheetField[] = [
   { key: 'date', label: 'Data de conclusão', test: (h) => /data|conclus/.test(h) },
   { key: 'employee', label: 'Nome do funcionário', test: (h) => /nome|funcion|colaborador/.test(h) },
 ];
-// "Nome do gestor" e "Nome do time" são testados antes de "Nome".
+// Planilha do RH: FUNCIONARIO, CODSITUACAO, CARGOOATUAL, EMAIL, LIDER, GESTOR, DEPARTAMENTO.
+// CODSITUACAO, LIDER e GESTOR não são lidos: nenhuma regra os reconhece, e o gestor cadastrado não muda.
 export const PEOPLE_FIELDS: SheetField[] = [
   { key: 'email', label: 'E-mail', required: true, test: (h) => h.includes('mail') && !/gestor|lider/.test(h) },
-  { key: 'manager', label: 'Gestor', test: (h) => /gestor|lider|superior/.test(h) },
   { key: 'team', label: 'Time', test: (h) => /\btime\b|equipe|\barea\b|departamento|squad/.test(h) },
   { key: 'job_title', label: 'Cargo', test: (h) => /cargo|funcao/.test(h) },
-  { key: 'name', label: 'Nome', required: true, test: (h) => /nome|funcionario|colaborador/.test(h) },
+  { key: 'name', label: 'Nome', required: true, test: (h) => /nome|funcionario|colaborador/.test(h) && !/gestor|lider/.test(h) },
 ];
 
 export interface Columns {

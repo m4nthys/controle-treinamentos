@@ -52,7 +52,7 @@ export function ImportPeople() {
   const source = useSheetImport({
     fields: PEOPLE_FIELDS,
     minColumns: 2,
-    headerHelp: 'A primeira linha precisa ter as colunas Nome, E-mail, Cargo, Gestor e Time.',
+    headerHelp: 'A primeira linha precisa ter as colunas Funcionário, E-mail, Cargo e Departamento.',
     check: (rows) => send({ rows, commit: false }),
   });
   const choose = (file: File | null) => {
@@ -67,8 +67,8 @@ export function ImportPeople() {
     downloadCsv(
       'funcionarios.csv',
       toCsv(
-        ['Nome', 'E-mail', 'Cargo', 'Gestor', 'Time'],
-        (users ?? []).filter((u) => u.active).map((u) => [u.name, u.email, u.job_title, u.manager, u.team]),
+        ['FUNCIONARIO', 'CARGOOATUAL', 'EMAIL', 'DEPARTAMENTO'],
+        (users ?? []).filter((u) => u.active).map((u) => [u.name, u.job_title, u.email, u.team]),
       ),
     );
   return (
@@ -91,7 +91,8 @@ export function ImportPeople() {
           <Steps
             items={[
               <>
-                Colunas: <b>Nome, E-mail, Cargo, Gestor e Time</b>, em .xlsx (primeira aba) ou .csv.
+                Colunas: <b>Funcionário, E-mail, Cargo e Departamento</b>, em .xlsx (primeira aba) ou .csv. Outras
+                colunas (situação, líder, gestor) são ignoradas.
               </>,
               'Quem já está cadastrado é encontrado pelo e-mail e atualizado com os dados da planilha.',
               'Quem é novo recebe uma senha provisória.',

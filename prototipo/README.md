@@ -70,7 +70,7 @@ a "Técnicos" e "Eventos". Bases antigas são migradas automaticamente ao inicia
 
 **Gestão do RH**
 - *Funcionários e acesso*: cadastro com nome, e-mail, cargo, gestor e time; edição manual, desativação/reativação, perfil de acesso e senha provisória.
-- *Importar planilha de funcionários* (dentro de Funcionários e acesso): recebe a **lista completa** (.xlsx ou .csv) com as colunas Nome, E-mail, Cargo, Gestor e Time. Mostra uma conferência antes de gravar:
+- *Importar planilha de funcionários* (dentro de Funcionários e acesso): recebe a **lista completa** (.xlsx ou .csv) com as colunas Funcionário, E-mail, Cargo e Departamento (líder e gestor são ignorados). Mostra uma conferência antes de gravar:
   - encontrado pelo e-mail → atualizado com os dados da planilha (se só o e-mail mudou, é reconhecido pelo nome);
   - novo → cadastrado com senha provisória;
   - fora da planilha → **desativado** (exige confirmação); quem importa nunca desativa a si mesmo;

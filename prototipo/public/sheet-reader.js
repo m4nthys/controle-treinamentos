@@ -121,14 +121,13 @@ const TRAINING_FIELDS = [
   ['date', (h) => h.includes('data') || h.includes('conclus')],
   ['employee', (h) => h.includes('nome') || h.includes('funcion') || h.includes('colaborador')],
 ];
-// Planilha de funcionários: Nome, E-mail, Cargo, Gestor e Time. A ordem importa:
-// "Nome do gestor" e "Nome do time" são testados antes de "Nome".
+// Planilha do RH: FUNCIONARIO, CODSITUACAO, CARGOOATUAL, EMAIL, LIDER, GESTOR, DEPARTAMENTO.
+// CODSITUACAO, LIDER e GESTOR não são lidos: nenhuma regra os reconhece, e o gestor cadastrado não muda.
 export const PEOPLE_FIELDS = [
   ['email', (h) => h.includes('mail') && !/gestor|lider/.test(h)],
-  ['manager', (h) => /gestor|lider|superior/.test(h)],
   ['team', (h) => /\btime\b|equipe|\barea\b|departamento|squad/.test(h)],
   ['job_title', (h) => /cargo|funcao/.test(h)],
-  ['name', (h) => /nome|funcionario|colaborador/.test(h)],
+  ['name', (h) => /nome|funcionario|colaborador/.test(h) && !/gestor|lider/.test(h)],
 ];
 export const FIELD_LABELS = { email: 'E-mail', employee: 'Nome do funcionário', category: 'Classificação', course: 'Nome do curso', institution: 'Instituição', hours: 'Horas', date: 'Data de conclusão' };
 
