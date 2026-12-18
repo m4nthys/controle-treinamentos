@@ -105,6 +105,7 @@ export interface Training {
   has_cert: boolean;
   cert_name: string | null;
   created_at: string;
+  /** Os nomes de quem lançou, analisou e editou só vêm para a gestão. */
   creator_name: string | null;
   reviewed_at: string | null;
   reviewer_name: string | null;
@@ -125,7 +126,7 @@ export interface TrainingPage {
 export interface TrainingChange {
   id: number;
   changed_at: string;
-  author_name: string;
+  author_name: string | null;
   fields: {
     field: 'category_id' | 'name' | 'institution' | 'description' | 'hours' | 'completion_date';
     from: string | number | null;

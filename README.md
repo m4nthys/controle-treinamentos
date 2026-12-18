@@ -16,7 +16,8 @@ e valem para a nova versão.
 
 Só na nova versão: o gestor do RH e o admin podem **editar** os dados de um treinamento aprovado ou em análise
 (classificação, nome, instituição, descrição, horas e data). Cada edição fica no histórico, visível no detalhe do
-treinamento também para o funcionário. Recusados continuam sendo corrigidos e reenviados por quem enviou.
+treinamento também para o funcionário. Quem importou, lançou, aprovou, recusou ou editou fica sempre gravado, mas o
+nome só aparece para o gestor do RH e o admin. Recusados continuam sendo corrigidos e reenviados por quem enviou.
 
 ## Como rodar
 
