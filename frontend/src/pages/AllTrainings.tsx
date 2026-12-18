@@ -1,16 +1,13 @@
-import { useState } from 'react';
 import { api } from '../api/client';
-import { useAction, useTrainings, useYears, type TrainingFilters } from '../api/hooks';
+import { useAction, useYears } from '../api/hooks';
 import type { Training } from '../api/types';
 import { SOURCE_LABEL } from '../lib/format';
 import { Async, Button, ButtonLink, Filters, Page, Row, SearchInput, Select, useFeedback } from '../ui';
 import { useEdit } from './shared/editTraining';
-import { CategoryFilter, StatusFilter, TrainingsTable, useReview, YearFilter } from './shared/trainings';
+import { CategoryFilter, StatusFilter, TrainingsTable, useReview, useTrainingList, YearFilter } from './shared/trainings';
 
 export function AllTrainings() {
-  const [filters, setFilters] = useState<TrainingFilters>({});
-  const set = (change: object) => setFilters((f) => ({ ...f, ...change }));
-  const trainings = useTrainings({ ...filters, scope: 'all' });
+  const { filters, setFilter: set, query, paging } = useTrainingList('all');
   const years = useYears('all').data;
   const { buttons, dialog } = useReview();
   const { editButton, editDialog } = useEdit();
@@ -55,10 +52,11 @@ export function AllTrainings() {
           ]}
         />
       </Filters>
-      <Async query={trainings}>
-        {(rows) => (
+      <Async query={query}>
+        {(data) => (
           <TrainingsTable
-            rows={rows}
+            rows={data.items}
+            paging={paging(data)}
             showUser
             actions={(t) => (
               <Row align="end">

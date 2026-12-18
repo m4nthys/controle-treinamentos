@@ -867,6 +867,18 @@ td .pill {
   width: 100%;
   height: var(--control-lg);
 }
+.btn.ghost,
+.btn.ghost:disabled:hover {
+  background: transparent;
+}
+.btn.ghost:enabled:hover {
+  background: var(--color-surface-alt);
+}
+.btn.ghost[aria-current] {
+  background: var(--color-surface);
+  border-color: var(--color-primary-text);
+  color: var(--color-primary-text);
+}
 .btn.link {
   border: none;
   background: none;
@@ -1127,6 +1139,35 @@ tbody tr.clickable {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   padding: 10px 2px 0;
+}
+/* ---------- Paginação ---------- */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+}
+.pagination-pages {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pagination-pages .btn,
+.pagination-gap {
+  min-width: var(--control);
+  padding: 0 var(--space-2);
+}
+.pagination-gap {
+  display: block;
+  line-height: var(--control);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.pagination-short {
+  display: none;
 }
 .bulkbar {
   position: sticky;
@@ -1389,6 +1430,16 @@ tbody tr.clickable {
   }
   .nav-link {
     flex: none;
+  }
+  .pagination {
+    justify-content: space-between;
+  }
+  .pagination-pages {
+    display: none;
+  }
+  .pagination-short {
+    display: inline;
+    color: var(--color-text-muted);
   }
   .tag {
     white-space: normal;

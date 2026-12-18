@@ -1,8 +1,8 @@
 // Lista de treinamentos, detalhe e ações de aprovar/recusar, usados em várias telas.
 import { useState, type ReactNode } from 'react';
 import { api, certificateUrl } from '../../api/client';
-import { useAction, useCategories } from '../../api/hooks';
-import type { Training } from '../../api/types';
+import { useAction, useCategories, useTrainingPage, type TrainingFilters } from '../../api/hooks';
+import type { Training, TrainingPage } from '../../api/types';
 import { formatDate, formatDateTime, formatHours, plural, SOURCE_LABEL } from '../../lib/format';
 import {
   Alert,
@@ -15,6 +15,7 @@ import {
   DisabledLink,
   Form,
   Modal,
+  Pagination,
   Person,
   Pill,
   Row,
@@ -62,11 +63,32 @@ function CertificateLink({
   );
 }
 
+/** Lista paginada com filtros: mudar um filtro volta para a primeira página. */
+export function useTrainingList(scope?: 'all') {
+  const [{ filters, page }, setState] = useState<{ filters: TrainingFilters; page: number }>({ filters: {}, page: 1 });
+  const query = useTrainingPage({ ...filters, scope }, page);
+  return {
+    filters,
+    query,
+    setFilter: (change: object) => setState((s) => ({ filters: { ...s.filters, ...change }, page: 1 })),
+    /** Para o TrainingsTable. A página pedida aparece marcada enquanto os dados dela chegam. */
+    paging: (data: TrainingPage) => ({
+      data,
+      page: Math.min(page, data.pages),
+      onChange: (next: number) => {
+        setState((s) => ({ ...s, page: next }));
+        window.scrollTo(0, 0);
+      },
+    }),
+  };
+}
+
 export function TrainingsTable({
   rows,
   showUser,
   showSentDate,
   selection,
+  paging,
   actions,
   empty = 'Nenhum treinamento encontrado.',
 }: {
@@ -76,6 +98,8 @@ export function TrainingsTable({
   /** Troca a coluna Status pela data de envio (quando todos estão em análise). */
   showSentDate?: boolean;
   selection?: { ids: ReadonlySet<number>; onChange: (ids: Set<number>) => void };
+  /** Quando rows é só uma página: os totais do rodapé são os da lista inteira. */
+  paging?: { data: TrainingPage; page: number; onChange: (page: number) => void };
   actions?: (training: Training) => ReactNode;
   empty?: string;
 }) {
@@ -159,8 +183,12 @@ export function TrainingsTable({
   );
   if (actions) columns.push({ header: '', align: 'right', cell: actions });
 
-  const allPending = rows.every((r) => r.status === 'pending');
-  const total = rows.filter((r) => allPending || r.status === 'approved').reduce((sum, r) => sum + r.hours, 0);
+  const allPending = paging ? paging.data.all_pending : rows.every((r) => r.status === 'pending');
+  const hours = paging
+    ? paging.data.hours
+    : rows.filter((r) => allPending || r.status === 'approved').reduce((sum, r) => sum + r.hours, 0);
+  const total = plural(paging?.data.total ?? rows.length, 'registro', 'registros');
+  const first = paging ? (paging.data.page - 1) * paging.data.page_size + 1 : 1;
   return (
     <>
       <Table
@@ -172,14 +200,17 @@ export function TrainingsTable({
         footer={
           rows.length > 0 && (
             <>
-              <span>{plural(rows.length, 'registro', 'registros')}</span>
               <span>
-                {allPending ? 'Total em análise' : 'Total aprovado na lista'}: <b>{formatHours(total)} horas</b>
+                {paging && paging.data.pages > 1 ? `${first}–${first + rows.length - 1} de ${total}` : total}
+              </span>
+              <span>
+                {allPending ? 'Total em análise' : 'Total aprovado na lista'}: <b>{formatHours(hours)} horas</b>
               </span>
             </>
           )
         }
       />
+      {paging && <Pagination page={paging.page} pages={paging.data.pages} onChange={paging.onChange} />}
       {open && <TrainingDetail training={open} onClose={() => setOpen(null)} />}
     </>
   );

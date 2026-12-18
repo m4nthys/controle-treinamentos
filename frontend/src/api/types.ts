@@ -110,6 +110,18 @@ export interface Training {
   reviewer_name: string | null;
 }
 
+/** Uma página da lista. total e hours são de tudo o que os filtros encontram. */
+export interface TrainingPage {
+  items: Training[];
+  page: number;
+  pages: number;
+  page_size: number;
+  total: number;
+  all_pending: boolean;
+  /** Horas aprovadas ou, se todos estão em análise, as horas em análise. */
+  hours: number;
+}
+
 export interface TrainingChange {
   id: number;
   changed_at: string;

@@ -1,15 +1,12 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../api/client';
-import { useAction, useTrainings, useYears, type TrainingFilters } from '../api/hooks';
+import { useAction, useYears } from '../api/hooks';
 import type { Training } from '../api/types';
 import { Async, Button, ButtonLink, Filters, Page, SearchInput, useFeedback } from '../ui';
-import { CategoryFilter, StatusFilter, TrainingsTable, YearFilter } from './shared/trainings';
+import { CategoryFilter, StatusFilter, TrainingsTable, useTrainingList, YearFilter } from './shared/trainings';
 
 export function MyTrainings() {
-  const [filters, setFilters] = useState<TrainingFilters>({});
-  const set = (change: object) => setFilters((f) => ({ ...f, ...change }));
-  const trainings = useTrainings(filters);
+  const { filters, setFilter: set, query, paging } = useTrainingList();
   const years = useYears().data;
   const { toast, confirm } = useFeedback();
   const { run } = useAction();
@@ -60,7 +57,9 @@ export function MyTrainings() {
         <StatusFilter value={filters.status ?? ''} onChange={(status) => set({ status })} />
         <YearFilter years={years} value={String(filters.year ?? '')} onChange={(year) => set({ year })} />
       </Filters>
-      <Async query={trainings}>{(rows) => <TrainingsTable rows={rows} actions={actions} />}</Async>
+      <Async query={query}>
+        {(data) => <TrainingsTable rows={data.items} paging={paging(data)} actions={actions} />}
+      </Async>
     </Page>
   );
 }

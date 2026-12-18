@@ -10,6 +10,7 @@ import type {
   Settings,
   Training,
   TrainingChange,
+  TrainingPage,
   TrainingSource,
   TrainingStatus,
   User,
@@ -82,6 +83,12 @@ export const useTrainings = (filters: TrainingFilters) =>
   useQuery({
     queryKey: ['trainings', filters],
     queryFn: () => api<Training[]>('/trainings', { params: { ...filters } }),
+  });
+
+export const useTrainingPage = (filters: TrainingFilters, page: number) =>
+  useQuery({
+    queryKey: ['trainings', 'page', filters, page],
+    queryFn: () => api<TrainingPage>('/trainings/page', { params: { ...filters, page } }),
   });
 
 export const useTrainingChanges = (trainingId: number) =>

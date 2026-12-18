@@ -31,6 +31,7 @@ export {
   Tiles,
   Two,
 } from './layout';
+export * from './pagination';
 export * from './people';
 export * from './Shell';
 export * from './table';
