@@ -12,8 +12,9 @@ navegador → CloudFront
 
 Site e API no mesmo endereço: sem CORS e sem configuração de endereço no build.
 
-> Este guia ainda não foi executado em uma conta AWS. As imagens e o sistema completo são testados a
-> cada envio com `docker compose` (`.github/workflows/ci.yml`).
+> O ambiente na AWS é criado com o Terraform em [`infra/`](../infra/README.md), que segue este guia; o
+> passo a passo para subir, publicar e derrubar está lá. As imagens e o sistema completo são testados
+> a cada envio com `docker compose` (`.github/workflows/ci.yml`).
 
 ## 1. Banco
 
@@ -69,7 +70,9 @@ Variáveis da task (lista completa em [`.env.example`](../.env.example)):
 - **Várias instâncias** podem rodar juntas: sessões e bloqueio de login ficam no banco, e nada é gravado no disco.
 - **Migrações** rodam ao iniciar cada instância, com uma trava para não rodarem duas ao mesmo tempo.
 - **Conexões com o banco**: até 10 por instância (`DB_POOL_SIZE` 5, mais 5 em picos).
-- Se o segredo do banco tiver **rotação automática**, é preciso um novo deploy do serviço após cada troca.
+- Se o segredo do banco tiver **rotação automática**, é preciso um novo deploy do serviço após cada troca:
+  a API só lê a senha ao iniciar. Por isso o Terraform do projeto não usa a senha gerida pelo RDS
+  (que troca a cada 7 dias) e cria o segredo sem rotação.
 
 ## 4. Frontend no S3 + CloudFront
 
@@ -87,7 +90,7 @@ Distribuição do CloudFront (HTTPS obrigatório, porque o cookie de sessão só
 | Comportamento | Origem | Configuração |
 |---|---|---|
 | Padrão (`*`) | bucket do site, privado, com OAC | cache `CachingOptimized`; cabeçalhos `SecurityHeadersPolicy`; objeto raiz `index.html` |
-| `/api/*` | ALB | todos os métodos; cache `CachingDisabled`; origin request policy `AllViewer` |
+| `/api/*` | ALB interno, via VPC origin | todos os métodos; cache `CachingDisabled`; origin request policy `AllViewerExceptHostHeader` |
 
 Não é preciso regra de redirecionamento para páginas internas: os endereços usam `#` (ex.: `/#/painel`).
 
@@ -98,7 +101,8 @@ Os dois precisam ser subdomínios do mesmo domínio; com os endereços padrão `
 
 ## 5. Primeiro acesso
 
-Crie o admin geral com uma task avulsa, usando a mesma task definition e trocando o comando:
+Crie o admin geral com uma task avulsa, usando a mesma task definition e trocando o comando
+(no ambiente do Terraform, o script [`infra/criar-admin.ps1`](../infra/criar-admin.ps1) faz isso):
 
 ```
 python -m app.cli admin --email nome@empresa.com

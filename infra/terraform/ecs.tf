@@ -73,7 +73,7 @@ resource "aws_ecs_task_definition" "app" {
     ]
     secrets = [{
       name      = "DB_PASSWORD"
-      valueFrom = "${aws_db_instance.main.master_user_secret[0].secret_arn}:password::"
+      valueFrom = "${aws_secretsmanager_secret_version.db.secret_arn}:password::"
     }]
     logConfiguration = {
       logDriver = "awslogs"

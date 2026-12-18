@@ -18,3 +18,24 @@ output "distribution_id" {
 output "alarmes_topic_arn" {
   value = aws_sns_topic.alarmes.arn
 }
+
+# Usados por infra/criar-admin.ps1 (task avulsa com a mesma task definition da API).
+output "ecs_cluster" {
+  value = aws_ecs_cluster.main.name
+}
+
+output "task_definition" {
+  value = aws_ecs_task_definition.app.family
+}
+
+output "app_subnet" {
+  value = aws_subnet.public_a.id
+}
+
+output "app_security_group" {
+  value = aws_security_group.app.id
+}
+
+output "app_log_group" {
+  value = aws_cloudwatch_log_group.app.name
+}
