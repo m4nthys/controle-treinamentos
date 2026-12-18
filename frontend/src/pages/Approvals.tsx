@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTrainings, type TrainingFilters } from '../api/hooks';
-import { Async, BulkBar, Filters, Page, SearchInput } from '../ui';
+import { Async, BulkBar, Filters, Page, Row, SearchInput } from '../ui';
+import { useEdit } from './shared/editTraining';
 import { CategoryFilter, TrainingsTable, useReview } from './shared/trainings';
 
 export function Approvals() {
@@ -13,6 +14,7 @@ export function Approvals() {
   };
   const pending = useTrainings({ ...filters, scope: 'all', status: 'pending', active_only: true });
   const { buttons, dialog } = useReview(() => setSelected(new Set()));
+  const { editButton, editDialog } = useEdit();
   return (
     <Page title="Aprovações" subtitle="Certificados enviados pelos funcionários aguardando análise.">
       <Filters>
@@ -30,12 +32,18 @@ export function Approvals() {
             showUser
             showSentDate
             selection={{ ids: selected, onChange: setSelected }}
-            actions={(t) => buttons([t.id])}
+            actions={(t) => (
+              <Row align="end">
+                {editButton(t)}
+                {buttons([t.id])}
+              </Row>
+            )}
             empty="Nenhum envio aguardando aprovação. 🎉"
           />
         )}
       </Async>
       {dialog}
+      {editDialog}
     </Page>
   );
 }

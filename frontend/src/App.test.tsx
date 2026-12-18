@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { queryClient } from './api/hooks';
-import type { Me } from './api/types';
+import type { Me, Training } from './api/types';
 import { App } from './App';
+import { cycleYearAfter } from './pages/shared/editTraining';
 import { FeedbackProvider } from './ui';
 
 const person: Me = {
@@ -76,6 +77,14 @@ test.each([
   for (const name of [/Aprovações/, /Lançar treinamento/, /Importar treinamentos/]) {
     expect(!!screen.queryByRole('link', { name })).toBe(management);
   }
+});
+
+test('ano em que as horas contam depois de editar a data', () => {
+  const t = { completion_date: '2025-12-30', cycle_date: '2025-12-30', created_at: '2026-01-15T15:00:00Z' } as Training;
+  expect(cycleYearAfter(t, '2025-12-30')).toBe(2025);
+  expect(cycleYearAfter(t, '2024-03-01')).toBe(2024);
+  expect(cycleYearAfter(t, '')).toBe(2026); // sem data, vale a de envio
+  expect(cycleYearAfter({ ...t, completion_date: null }, '')).toBe(2025);
 });
 
 test('o botão de tema alterna entre claro e escuro e guarda a escolha', async () => {

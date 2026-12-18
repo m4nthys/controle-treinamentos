@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useProgress, useTrainings, type TrainingFilters } from '../api/hooks';
 import { formatDay } from '../lib/format';
-import { Alert, Async, ButtonLink, Checkbox, Filters, Page, SearchInput, Section } from '../ui';
+import { Alert, Async, ButtonLink, Checkbox, Filters, Page, Row, SearchInput, Section } from '../ui';
+import { useEdit } from './shared/editTraining';
 import { ProgressView } from './shared/ProgressView';
 import { CategoryFilter, StatusFilter, TrainingsTable, useReview } from './shared/trainings';
 import { useYear, YearSelect } from './shared/year';
@@ -16,6 +17,7 @@ export function Employee() {
   const progress = useProgress(year, id);
   const trainings = useTrainings({ ...filters, user_id: id, year: allYears ? '' : year });
   const { buttons, dialog } = useReview();
+  const { editButton, editDialog } = useEdit();
 
   const user = progress.data?.user;
   const details = user && [user.email, user.job_title, user.team, user.manager && `Gestor: ${user.manager}`];
@@ -51,9 +53,20 @@ export function Employee() {
         </Filters>
       </Section>
       <Async query={trainings}>
-        {(rows) => <TrainingsTable rows={rows} actions={(t) => t.status === 'pending' && buttons([t.id])} />}
+        {(rows) => (
+          <TrainingsTable
+            rows={rows}
+            actions={(t) => (
+              <Row align="end">
+                {editButton(t)}
+                {t.status === 'pending' && buttons([t.id])}
+              </Row>
+            )}
+          />
+        )}
       </Async>
       {dialog}
+      {editDialog}
     </Page>
   );
 }

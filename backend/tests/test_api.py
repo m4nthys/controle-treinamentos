@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime
 
 import boto3
 import pytest
@@ -319,6 +320,88 @@ def test_simultaneous_imports_do_not_duplicate(app, login):
         calls = pool.map(lambda c: c.post("/api/trainings/import", json={"rows": [row], "commit": True}), clients)
     assert sorted(ok(r)["created"] for r in calls) == [0, 0, 0, 1]
     assert len(ok(clients[0].get("/api/trainings?scope=all&source=import"))) == already + 1
+
+
+# ---------- edição pelo RH ----------
+def edit(client, training_id, **change):
+    return client.put(f"/api/trainings/{training_id}", json=FORM | change)
+
+
+def find(client, training_id):
+    return next(t for t in ok(client.get("/api/trainings?scope=all")) if t["id"] == training_id)
+
+
+def test_edit_updates_progress_and_keeps_history(employee, manager, admin, login):
+    new_id = ok(employee.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+    ok(manager.post("/api/trainings/approve", json={"ids": [new_id]}))
+    before, counted = find(manager, new_id), ok(employee.get("/api/progress?year=2026"))["totals"]["approved"]
+
+    assert ok(edit(manager, new_id)) == {"changed": False}
+    assert ok(edit(manager, new_id, hours="3,25", category_id=2)) == {"changed": True}
+    assert ok(edit(admin, new_id, hours="3,25", category_id=2, name="Corrigido")) == {"changed": True}
+    after = find(manager, new_id)
+    changed = {"hours": 3.25, "name": "Corrigido", "category_id": 2}
+    changed |= {"category_key": "ingles", "category_name": "Aulas de Inglês"}
+    assert after == before | changed  # status, certificado, origem e aprovação continuam
+    assert ok(employee.get("/api/progress?year=2026"))["totals"]["approved"] == counted + 1.75
+
+    url = f"/api/trainings/{new_id}/changes"
+    last, first = ok(employee.get(url))
+    assert last["fields"] == [{"field": "name", "from": "Curso novo", "to": "Corrigido"}]
+    assert first["author_name"] == "Carla Mendes"
+    assert first["fields"] == [
+        {"field": "category_id", "from": "Treinamentos Técnicos e Comportamentais", "to": "Aulas de Inglês"},
+        {"field": "hours", "from": 1.5, "to": 3.25},
+    ]
+    fails(login("bruno.lima").get(url), 403)
+    ok(manager.delete(f"/api/trainings/{new_id}"))
+    fails(manager.get(url), 404)
+
+
+def test_who_and_what_can_be_edited(employee, manager):
+    new_id = ok(employee.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+    fails(edit(employee, new_id, hours="9"), 403, "gestores do RH")
+    fails(edit(manager, 999999), 404)
+    fails(edit(manager, new_id, hours="0"), 400, "horas")
+    fails(edit(manager, new_id, institution=""), 400, "instituição")
+    ok(edit(manager, new_id, hours="2"))
+    assert find(manager, new_id)["status"] == "pending"
+    ok(manager.post("/api/trainings/reject", json={"ids": [new_id], "reason": "Certificado ilegível."}))
+    fails(edit(manager, new_id, hours="3"), 400, "recusado")
+
+
+def test_edit_changes_the_year_only_with_the_date(db, manager):
+    """Um treinamento antigo sem data de conclusão não pode ir para o ano atual ao corrigir outro campo."""
+    form = FORM | {"completion_date": "", "institution": "", "user_ids": [str(user_id(db, "ana.souza"))]}
+    ok(manager.post("/api/trainings/batch", data=form))
+    training = db.scalar(select(Training).order_by(Training.id.desc()).limit(1))
+    training.created_at = datetime(2025, 1, 1, 1, tzinfo=UTC)  # ainda 31/12/2024 no fuso da empresa
+    training.cycle_date = date(2024, 12, 31)
+    db.commit()
+
+    def cycle_after(**change):
+        ok(edit(manager, training.id, institution="", **change))
+        return find(manager, training.id)["cycle_date"]
+
+    assert cycle_after(completion_date="", name="Nome corrigido") == "2024-12-31"
+    assert cycle_after(completion_date="2023-05-10") == "2023-05-10"
+    assert cycle_after(completion_date="") == "2024-12-31"
+
+
+def test_edited_training_is_not_imported_again(manager):
+    row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Técnicos", "course": "Javva", "hours": "2"}
+    row["date"] = "10/05/2025"
+
+    def status(**change):
+        return ok(manager.post("/api/trainings/import", json={"rows": [row | change]}))["rows"][0]["status"]
+
+    ok(manager.post("/api/trainings/import", json={"rows": [row], "commit": True}))
+    new_id = ok(manager.get("/api/trainings?scope=all&q=Javva"))[0]["id"]
+    ok(edit(manager, new_id, name="Jawa", completion_date="2025-05-10"))
+    ok(edit(manager, new_id, name="Java", completion_date="2025-05-11"))
+    assert status() == "duplicate"  # a planilha antiga
+    assert status(course="Java", date="11/05/2025") == "duplicate"  # a planilha corrigida
+    assert status(course="Outro") == "ok"
 
 
 # ---------- infraestrutura ----------

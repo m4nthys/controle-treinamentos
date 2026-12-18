@@ -9,4 +9,8 @@ def now() -> datetime:
 
 def today() -> date:
     """Data de hoje no fuso da empresa: é ela que define o ciclo (ano) de um envio."""
-    return datetime.now(get_settings().tz).date()
+    return company_date(now())
+
+
+def company_date(moment: datetime) -> date:
+    return moment.astimezone(get_settings().tz).date()

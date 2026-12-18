@@ -28,6 +28,7 @@ import {
   useFeedback,
   type Column,
 } from '../../ui';
+import { TrainingHistory } from './editTraining';
 
 export function StatusPill({ status }: { status: Training['status'] }) {
   if (status === 'pending') return <Pill tone="warn">Em análise</Pill>;
@@ -219,6 +220,7 @@ function TrainingDetail({ training: t, onClose }: { training: Training; onClose:
           ],
           ...(t.rejection_reason ? [['Justificativa', t.rejection_reason] as [string, ReactNode]] : []),
           ['Certificado', <CertificateLink training={t} detail>{t.cert_name}</CertificateLink>],
+          ['Alterações', <TrainingHistory trainingId={t.id} />],
         ]}
       />
     </Modal>

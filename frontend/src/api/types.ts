@@ -97,6 +97,8 @@ export interface Training {
   description: string | null;
   hours: number;
   completion_date: string | null;
+  /** Data que define o ano em que as horas contam. */
+  cycle_date: string;
   status: TrainingStatus;
   rejection_reason: string | null;
   source: TrainingSource;
@@ -106,6 +108,17 @@ export interface Training {
   creator_name: string | null;
   reviewed_at: string | null;
   reviewer_name: string | null;
+}
+
+export interface TrainingChange {
+  id: number;
+  changed_at: string;
+  author_name: string;
+  fields: {
+    field: 'category_id' | 'name' | 'institution' | 'description' | 'hours' | 'completion_date';
+    from: string | number | null;
+    to: string | number | null;
+  }[];
 }
 
 export interface User extends PersonSummary {

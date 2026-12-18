@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from typing import Annotated, Any
 from urllib.parse import quote
 
@@ -8,11 +9,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import extract, or_, select, update
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
-from ..clock import now, today
+from ..clock import company_date, now, today
 from ..database import LOCK_TRAININGS_IMPORT, lock
 from ..deps import Db, Files, Manager, Me, require_manager
 from ..errors import bad_request, forbidden, not_found
-from ..models import Category, Training, User
+from ..models import Category, Training, TrainingChange, User
 from ..rules.people import is_manager
 from ..rules.text import InvalidDate, clean, clean_long, parse_date, parse_hours
 from ..rules.trainings import duplicate_key, resolve_trainings_import
@@ -24,13 +25,13 @@ router = APIRouter(prefix="/trainings", tags=["Treinamentos"])
 
 LIST_LIMIT = 2000
 VIEW_FIELDS = (
-    "id", "user_id", "category_id", "name", "institution", "description", "hours", "completion_date",
+    "id", "user_id", "category_id", "name", "institution", "description", "hours", "completion_date", "cycle_date",
     "status", "rejection_reason", "source", "cert_name", "created_at", "reviewed_at",
 )  # fmt: skip
 
 
-class TrainingForm(BaseModel):
-    """Campos do formulário (multipart). As mensagens para a pessoa vêm de training_values()."""
+class TrainingData(BaseModel):
+    """Dados de um treinamento. As mensagens para a pessoa vêm de training_values()."""
 
     category_id: int | None = None
     name: str = ""
@@ -38,6 +39,11 @@ class TrainingForm(BaseModel):
     description: str = ""
     hours: str = ""
     completion_date: str = ""
+
+
+class TrainingForm(TrainingData):
+    """Formulário com arquivo (multipart)."""
+
     file: UploadFile | None = None
 
 
@@ -72,7 +78,7 @@ class TrainingsImport(BaseModel):
 multipart = Form(media_type="multipart/form-data")
 
 
-def training_values(db: Session, form: TrainingForm, *, need_institution: bool) -> dict[str, Any]:
+def training_values(db: Session, form: TrainingData, *, need_institution: bool) -> dict[str, Any]:
     if form.category_id is None or not db.get(Category, form.category_id):
         raise bad_request("Selecione a classificação.")
     name, institution = clean(form.name, 200), clean(form.institution, 200)
@@ -247,7 +253,10 @@ def import_trainings(body: TrainingsImport, me: Manager, db: Db):
     if body.commit:
         lock(db, LOCK_TRAININGS_IMPORT)
     registered = select(Training.user_id, Training.name, Training.completion_date).where(Training.status != "rejected")
-    existing = {duplicate_key(*row) for row in db.execute(registered)}
+    edited = select(Training.user_id, Training.original_name, Training.original_date).where(
+        Training.status != "rejected", Training.original_name.is_not(None)
+    )
+    existing = {duplicate_key(*row) for query in (registered, edited) for row in db.execute(query)}
     rows = resolve_trainings_import([r.model_dump() for r in body.rows], all_users(db), all_categories(db), existing)
     if not body.commit:
         return {"created": 0, "rows": rows}
@@ -270,6 +279,67 @@ def import_trainings(body: TrainingsImport, me: Manager, db: Db):
     )
     db.commit()
     return {"created": len(valid), "rows": rows}
+
+
+def changed_fields(db: Session, training: Training, values: dict[str, Any]) -> list[dict[str, Any]]:
+    """O que muda no treinamento, em valores que fazem sentido no histórico (nome da categoria, data em texto)."""
+
+    def readable(field: str, value: Any) -> Any:
+        if field == "category_id":
+            return db.get_one(Category, value).name
+        return value.isoformat() if isinstance(value, date) else value
+
+    return [
+        {"field": field, "from": readable(field, getattr(training, field)), "to": readable(field, value)}
+        for field, value in values.items()
+        if getattr(training, field) != value
+    ]
+
+
+@router.put("/{training_id}")
+def update_training(training_id: int, body: TrainingData, me: Manager, db: Db):
+    """Correção pelo RH. Não muda o status, a pessoa nem o certificado, e fica registrada no histórico."""
+    training = db.get(Training, training_id, with_for_update=True)
+    if not training:
+        raise not_found()
+    if training.status == "rejected":
+        raise bad_request("Um envio recusado não pode ser editado: o funcionário corrige e reenvia.")
+    values = training_values(db, body, need_institution=training.source == "employee")
+    del values["cycle_date"]
+    changes = changed_fields(db, training, values)
+    if not changes:
+        return {"changed": False}
+
+    if training.original_name is None:
+        training.original_name, training.original_date = training.name, training.completion_date
+    # sem mexer na data, as horas continuam no mesmo ano; sem data, vale a de envio
+    if values["completion_date"] != training.completion_date:
+        training.cycle_date = values["completion_date"] or company_date(training.created_at)
+    for field, value in values.items():
+        setattr(training, field, value)
+    db.add(TrainingChange(training_id=training.id, changed_by=me.id, changed_at=now(), fields=changes))
+    db.commit()
+    return {"changed": True}
+
+
+@router.get("/{training_id}/changes")
+def list_changes(training_id: int, me: Me, db: Db):
+    """Histórico de edições, da mais nova para a mais antiga. A própria pessoa também vê."""
+    training = db.get(Training, training_id)
+    if not training:
+        raise not_found()
+    if not is_manager(me) and training.user_id != me.id:
+        raise forbidden("Sem permissão.")
+    query = (
+        select(TrainingChange)
+        .where(TrainingChange.training_id == training_id)
+        .options(joinedload(TrainingChange.author))
+        .order_by(TrainingChange.id.desc())
+    )
+    return [
+        {"id": c.id, "changed_at": c.changed_at, "author_name": c.author.name, "fields": c.fields}
+        for c in db.scalars(query)
+    ]
 
 
 @router.delete("/{training_id}")

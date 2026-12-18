@@ -14,6 +14,10 @@ Sistema para os funcionários enviarem certificados e o RH aprovar e acompanhar 
 As regras de negócio e os perfis de acesso estão descritos em [`prototipo/README.md`](prototipo/README.md)
 e valem para a nova versão.
 
+Só na nova versão: o gestor do RH e o admin podem **editar** os dados de um treinamento aprovado ou em análise
+(classificação, nome, instituição, descrição, horas e data). Cada edição fica no histórico, visível no detalhe do
+treinamento também para o funcionário. Recusados continuam sendo corrigidos e reenviados por quem enviou.
+
 ## Como rodar
 
 **Com Docker** (sistema completo, com dados de exemplo):

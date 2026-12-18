@@ -3,7 +3,8 @@ import { api } from '../api/client';
 import { useAction, useTrainings, useYears, type TrainingFilters } from '../api/hooks';
 import type { Training } from '../api/types';
 import { SOURCE_LABEL } from '../lib/format';
-import { Async, Button, ButtonLink, Filters, Page, SearchInput, Select, useFeedback } from '../ui';
+import { Async, Button, ButtonLink, Filters, Page, Row, SearchInput, Select, useFeedback } from '../ui';
+import { useEdit } from './shared/editTraining';
 import { CategoryFilter, StatusFilter, TrainingsTable, useReview, YearFilter } from './shared/trainings';
 
 export function AllTrainings() {
@@ -12,6 +13,7 @@ export function AllTrainings() {
   const trainings = useTrainings({ ...filters, scope: 'all' });
   const years = useYears('all').data;
   const { buttons, dialog } = useReview();
+  const { editButton, editDialog } = useEdit();
   const { toast, confirm } = useFeedback();
   const { run } = useAction();
 
@@ -58,19 +60,23 @@ export function AllTrainings() {
           <TrainingsTable
             rows={rows}
             showUser
-            actions={(t) =>
-              t.status === 'pending' ? (
-                buttons([t.id])
-              ) : (
-                <Button small onClick={() => remove(t)}>
-                  Excluir
-                </Button>
-              )
-            }
+            actions={(t) => (
+              <Row align="end">
+                {editButton(t)}
+                {t.status === 'pending' ? (
+                  buttons([t.id])
+                ) : (
+                  <Button small onClick={() => remove(t)}>
+                    Excluir
+                  </Button>
+                )}
+              </Row>
+            )}
           />
         )}
       </Async>
       {dialog}
+      {editDialog}
     </Page>
   );
 }

@@ -1,6 +1,7 @@
 from datetime import date, datetime
+from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 Hours = Numeric(8, 2, asdecimal=False)
@@ -92,11 +93,29 @@ class Training(Base):
     created_at: Mapped[datetime] = mapped_column(Timestamp)
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     reviewed_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    # Nome e data antes da primeira edição (original_name nulo = nunca editado). Com eles, a importação
+    # reconhece uma planilha antiga e não cadastra de novo o que o RH corrigiu.
+    original_name: Mapped[str | None] = mapped_column(String(200))
+    original_date: Mapped[date | None]
 
     user: Mapped[User] = relationship(foreign_keys=[user_id])
     category: Mapped[Category] = relationship()
     creator: Mapped[User | None] = relationship(foreign_keys=[created_by])
     reviewer: Mapped[User | None] = relationship(foreign_keys=[reviewed_by])
+
+
+class TrainingChange(Base):
+    """Uma edição feita pelo RH em um treinamento."""
+
+    __tablename__ = "training_changes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    training_id: Mapped[int] = mapped_column(ForeignKey("trainings.id", ondelete="CASCADE"), index=True)
+    changed_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    changed_at: Mapped[datetime] = mapped_column(Timestamp)
+    fields: Mapped[list[dict[str, Any]]] = mapped_column(JSON)  # [{field, from, to}], só o que mudou
+
+    author: Mapped[User] = relationship()
 
 
 class Setting(Base):

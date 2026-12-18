@@ -1,4 +1,4 @@
-// Campos de um treinamento, usados no envio do certificado e no lançamento pelo RH.
+// Campos de um treinamento, usados no envio do certificado, no lançamento e na edição pelo RH.
 import { useState } from 'react';
 import { useCategories } from '../../api/hooks';
 import type { Training } from '../../api/types';
@@ -41,11 +41,14 @@ export function TrainingFields({
   draft,
   onChange,
   byHr,
+  withoutFile,
 }: {
   draft: TrainingDraft;
   onChange: (draft: TrainingDraft) => void;
   /** Lançamento pelo RH: instituição e arquivo são opcionais. */
   byHr?: boolean;
+  /** Edição: o certificado não muda. */
+  withoutFile?: boolean;
 }) {
   const categories = useCategories().data ?? [];
   const { toast } = useFeedback();
@@ -109,19 +112,21 @@ export function TrainingFields({
           onChange={set('completion_date')}
         />
       </Two>
-      <FieldGroup
-        label={byHr ? 'Lista de presença / comprovante' : 'Certificado'}
-        hint={byHr ? 'opcional' : undefined}
-        required={!byHr}
-      >
-        <FileDrop
-          file={draft.file}
-          onFile={setFile}
-          accept=".pdf,.png,.jpg,.jpeg,.webp"
-          action="Clique para anexar"
-          hint="PDF, JPG ou PNG · até 10 MB · somente UM documento"
-        />
-      </FieldGroup>
+      {!withoutFile && (
+        <FieldGroup
+          label={byHr ? 'Lista de presença / comprovante' : 'Certificado'}
+          hint={byHr ? 'opcional' : undefined}
+          required={!byHr}
+        >
+          <FileDrop
+            file={draft.file}
+            onFile={setFile}
+            accept=".pdf,.png,.jpg,.jpeg,.webp"
+            action="Clique para anexar"
+            hint="PDF, JPG ou PNG · até 10 MB · somente UM documento"
+          />
+        </FieldGroup>
+      )}
     </>
   );
 }
