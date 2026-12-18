@@ -1,4 +1,4 @@
-# Três buckets privados: telas (lidas só pelo CloudFront), certificados (só a API) e pacotes de build.
+# Dois buckets privados: telas (lidas só pelo CloudFront) e certificados (só a API).
 
 # --- Telas ---
 resource "aws_s3_bucket" "site" {
@@ -99,40 +99,4 @@ resource "aws_s3_bucket_policy" "evidencias" {
       Condition = { Bool = { "aws:SecureTransport" = "false" } }
     }]
   })
-}
-
-# --- Pacotes enviados pelo deploy.ps1 ---
-resource "aws_s3_bucket" "build" {
-  bucket = "${local.nome}-build-${local.conta}"
-}
-
-resource "aws_s3_bucket_public_access_block" "build" {
-  bucket                  = aws_s3_bucket.build.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "build" {
-  bucket = aws_s3_bucket.build.id
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
-}
-
-resource "aws_s3_bucket_lifecycle_configuration" "build" {
-  bucket = aws_s3_bucket.build.id
-
-  rule {
-    id     = "apaga-pacotes-antigos"
-    status = "Enabled"
-    filter {}
-
-    expiration {
-      days = 7
-    }
-  }
 }

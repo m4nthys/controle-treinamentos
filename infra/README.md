@@ -12,7 +12,6 @@ Navegador -> CloudFront -> /api/*  -> VPC origin -> ALB interno -> ECS Fargate (
 | `criar-bucket-state.ps1` | Cria o bucket S3 do state do Terraform (uma vez só) |
 | `terraform/` | Toda a infraestrutura |
 | `ci-cd/scripts/` | Build e deploy usados pelo GitLab CI (`.gitlab-ci.yml`) |
-| `deploy.ps1` | **Obsoleto, não use**: publicava pelo CodeBuild, em ARM. Será removido com o CodeBuild |
 | `criar-admin.ps1` | Cria o admin geral (primeiro acesso) ou gera nova senha provisória para ele |
 | `estimativa_aws.py` | Gera as estimativas de custo no AWS Pricing Calculator |
 

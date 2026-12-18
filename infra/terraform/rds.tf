@@ -6,8 +6,8 @@
 # A senha é gerada a cada execução (ephemeral) e só é enviada ao banco e ao segredo quando
 # *_wo_version muda; ela não fica gravada no state.
 #
-# Para trocar a senha: some 1 a local.senha_db_versao, rode o apply e depois infra/deploy.ps1
-# (as tasks em execução continuam com a senha antiga). Faça o mesmo se um apply falhar entre a
+# Para trocar a senha: some 1 a local.senha_db_versao, rode o apply e depois reinicie a API com
+# "aws ecs update-service --force-new-deployment" (as tasks em execução continuam com a senha antiga). Faça o mesmo se um apply falhar entre a
 # criação do banco e a do segredo, deixando os dois com senhas diferentes.
 
 locals {

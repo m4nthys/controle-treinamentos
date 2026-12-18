@@ -1,7 +1,7 @@
 ﻿# Cria o admin geral (primeiro acesso) com uma task avulsa do ECS, usando a mesma task definition
 # da API com o comando trocado por "python -m app.cli admin".
 #
-# Uso (na raiz do projeto, depois do terraform apply e do deploy.ps1):
+# Uso (na raiz do projeto, depois do terraform apply e do primeiro deploy do GitLab CI):
 #   powershell -File infra/criar-admin.ps1 -Email nome@empresa.com   # primeira vez
 #   powershell -File infra/criar-admin.ps1                           # nova senha para o admin que já existe
 #
