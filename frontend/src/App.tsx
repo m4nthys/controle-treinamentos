@@ -56,12 +56,11 @@ function navGroups(me: Me): NavGroup[] {
     title: 'Gestão do RH',
     items: [
       { to: '/painel', label: 'Painel geral', icon: 'painel' },
+      { to: '/funcionarios', label: 'Progresso da empresa', icon: 'grafico' },
       { to: '/aprovacoes', label: 'Aprovações', icon: 'aprovar', badge: me.approvals },
       { to: '/lancar', label: 'Lançar treinamento', icon: 'adicionar' },
-      { to: '/importar', label: 'Importar treinamentos', icon: 'planilha' },
       { to: '/todos', label: 'Todos os treinamentos', icon: 'lista' },
-      { to: '/funcionarios', label: 'Progresso da empresa', icon: 'grafico' },
-      { to: '/cadastro', label: 'Funcionários e acesso', icon: 'pessoas' },
+      { to: '/cadastro', label: 'Todos os funcionários', icon: 'pessoas' },
       { to: '/categorias', label: 'Categorias e regras', icon: 'ajustes' },
     ],
   };
@@ -100,8 +99,8 @@ function Inside({ me }: { me: Me }) {
             <Route path="/painel" element={<Dashboard />} />
             <Route path="/aprovacoes" element={<Approvals />} />
             <Route path="/lancar" element={<LaunchTraining />} />
-            <Route path="/importar" element={<ImportTrainings />} />
             <Route path="/todos" element={<AllTrainings />} />
+            <Route path="/todos/importar" element={<ImportTrainings />} />
             <Route path="/funcionarios" element={<CompanyProgress />} />
             <Route path="/funcionario/:id" element={<Employee />} />
             <Route path="/cadastro" element={<People />} />

@@ -55,7 +55,7 @@ export function People() {
   const [passwords, setPasswords] = useState<ProvisionalPassword[] | null>(null);
   return (
     <Page
-      title="Funcionários e acesso"
+      title="Todos os funcionários"
       subtitle="Cadastro, senhas e desligamentos. Só quem está ativo consegue entrar e conta nos resultados da empresa."
       actions={
         <>

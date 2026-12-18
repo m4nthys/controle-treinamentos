@@ -31,9 +31,14 @@ export function AllTrainings() {
       title="Todos os treinamentos"
       subtitle="Consulta de todos os lançamentos (enviados por funcionários e lançados pelo RH)."
       actions={
-        <ButtonLink to="/lancar" variant="primary" icon="adicionar">
-          Lançar treinamento
-        </ButtonLink>
+        <>
+          <ButtonLink to="/todos/importar" icon="planilha">
+            Importar planilha
+          </ButtonLink>
+          <ButtonLink to="/lancar" variant="primary" icon="adicionar">
+            Lançar treinamento
+          </ButtonLink>
+        </>
       }
     >
       <Filters>

@@ -75,7 +75,7 @@ test.each([
   expect(!!screen.queryByRole('link', { name: /Meus treinamentos/ })).toBe(ownArea);
   expect(!!screen.queryByRole('link', { name: /Painel geral/ })).toBe(management);
   // o admin geral tem as mesmas telas de gestão do gestor do RH, inclusive as de aprovar e lançar
-  for (const name of [/Aprovações/, /Lançar treinamento/, /Importar treinamentos/]) {
+  for (const name of [/Aprovações/, /Lançar treinamento/, /Todos os treinamentos/]) {
     expect(!!screen.queryByRole('link', { name })).toBe(management);
   }
 });
@@ -106,7 +106,7 @@ test('funcionários: páginas de 20, e mudar o filtro volta para a primeira', as
     active: true,
   })) as User[];
   open({ '/me': [200, { ...person, role: 'manager' }], '/users': [200, users] });
-  fireEvent.click(await screen.findByRole('link', { name: /Funcionários e acesso/ }));
+  fireEvent.click(await screen.findByRole('link', { name: /Todos os funcionários/ }));
   await screen.findByText('1–20 de 45 funcionários');
   const team = (value: string) => fireEvent.change(screen.getByLabelText('Time'), { target: { value } });
 

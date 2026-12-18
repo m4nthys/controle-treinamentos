@@ -73,7 +73,7 @@ export function ImportPeople() {
     );
   return (
     <Page
-      back={{ to: '/cadastro', label: 'Funcionários e acesso' }}
+      back={{ to: '/cadastro', label: 'Todos os funcionários' }}
       title="Importar planilha de funcionários"
       subtitle="Atualiza o cadastro inteiro de uma vez a partir da lista completa de funcionários."
       actions={
