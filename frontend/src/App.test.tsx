@@ -7,6 +7,7 @@ import type { Me, Training } from './api/types';
 import { App } from './App';
 import { cycleYearAfter } from './pages/shared/editTraining';
 import { FeedbackProvider } from './ui';
+import { pageItems } from './ui/pagination';
 
 const person: Me = {
   id: 1,
@@ -85,6 +86,14 @@ test('ano em que as horas contam depois de editar a data', () => {
   expect(cycleYearAfter(t, '2024-03-01')).toBe(2024);
   expect(cycleYearAfter(t, '')).toBe(2026); // sem data, vale a de envio
   expect(cycleYearAfter({ ...t, completion_date: null }, '')).toBe(2025);
+});
+
+test('páginas à mostra na paginação', () => {
+  expect(pageItems(1, 3)).toEqual([1, 2, 3]);
+  expect(pageItems(1, 15)).toEqual([1, 2, 3, 4, 5, null, 15]);
+  expect(pageItems(4, 15)).toEqual([1, null, 3, 4, 5, null, 15]);
+  expect(pageItems(8, 15)).toEqual([1, null, 7, 8, 9, null, 15]);
+  expect(pageItems(15, 15)).toEqual([1, null, 11, 12, 13, 14, 15]);
 });
 
 test('o botão de tema alterna entre claro e escuro e guarda a escolha', async () => {

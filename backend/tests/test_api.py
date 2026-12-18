@@ -153,6 +153,31 @@ def test_filters(manager):
     assert {t["source"] for t in find(source="hr")} == {"hr"}
 
 
+def test_pages_cover_the_filtered_list(manager, employee):
+    def page(**params):
+        return ok(manager.get("/api/trainings/page", params={"scope": "all"} | params))
+
+    for filters in ({}, {"year": 2025}, {"category_id": 1, "status": "approved"}, {"status": "pending"}, {"q": "a"}):
+        full = ok(manager.get("/api/trainings", params={"scope": "all"} | filters))
+        first = page(**filters)
+        pages = [first] + [page(**filters, page=n) for n in range(2, first["pages"] + 1)]
+        assert [t for p in pages for t in p["items"]] == full
+        assert all(len(p["items"]) == first["page_size"] for p in pages[:-1])
+        counted = "pending" if filters.get("status") == "pending" else "approved"
+        hours = sum(t["hours"] for t in full if t["status"] == counted)
+        assert {p["total"] for p in pages} == {len(full)}
+        assert all(p["hours"] == pytest.approx(hours) for p in pages)
+
+    last = page(page=9999)  # além do fim: devolve a última
+    assert last["page"] == last["pages"] > 1 and last["items"]
+    nothing = page(q="não existe")
+    assert (nothing["items"], nothing["total"], nothing["pages"], nothing["hours"]) == ([], 0, 1, 0)
+    assert manager.get("/api/trainings/page?page=0").status_code == 422
+
+    fails(employee.get("/api/trainings/page?scope=all"), 403)
+    assert {t["user_name"] for t in ok(employee.get("/api/trainings/page"))["items"]} == {"Ana Souza"}
+
+
 def test_admin_sends_and_reviews_like_a_manager(db, admin, manager, employee):
     """O admin envia como funcionário e faz tudo o que o gestor do RH faz com treinamentos."""
     mine = ok(admin.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
