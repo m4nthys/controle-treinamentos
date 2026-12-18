@@ -27,7 +27,6 @@ export interface Category {
 
 export interface Settings {
   annual_goal: number;
-  max_managers: number;
 }
 
 export interface CategoryProgress extends Category {

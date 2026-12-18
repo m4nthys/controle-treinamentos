@@ -1,7 +1,7 @@
 // Mars Skill Hub — front-end (vanilla JS, sem build)
 import { mockApi, mockFileUrl, resetDemo } from './mock-api.js';
 import { icon } from './icons.js';
-import { ROLES, MAX_MANAGERS, isManager, passwordProblem, resetPasswordProblem, toCsv, PERSON_FIELDS, DEMO_ACCOUNTS, DEMO_PASSWORD } from './people.js';
+import { ROLES, isManager, passwordProblem, resetPasswordProblem, toCsv, PERSON_FIELDS, DEMO_ACCOUNTS, DEMO_PASSWORD } from './people.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1046,7 +1046,7 @@ async function vPeople(main, [sub]) {
 
   const draw = () => {
     const q = $('#f-q').value.toLowerCase().trim(), team = $('#f-team').value;
-    $('#stats').innerHTML = Object.entries(FILTERS).map(([k, [label, test]]) => `<button class="stat ${show === k ? 'active' : ''}" data-show="${k}" aria-pressed="${show === k}"><span class="small muted">${label}</span><b>${users.filter(test).length}${k === 'manager' ? `<small> de ${MAX_MANAGERS}</small>` : ''}</b></button>`).join('');
+    $('#stats').innerHTML = Object.entries(FILTERS).map(([k, [label, test]]) => `<button class="stat ${show === k ? 'active' : ''}" data-show="${k}" aria-pressed="${show === k}"><span class="small muted">${label}</span><b>${users.filter(test).length}</b></button>`).join('');
     const rows = users.filter((u) => FILTERS[show][1](u) && (!team || u.team === team)
       && (!q || [u.name, u.email, u.job_title, u.manager].some((v) => (v || '').toLowerCase().includes(q))));
     const canReset = show === 'pending' ? rows.filter((u) => !resetPasswordProblem(S.me, u)) : [];
@@ -1100,7 +1100,7 @@ function personModal(u, users, done) {
         <div class="field"><label for="u-team">Time</label><input type="text" id="u-team" maxlength="160" list="dl-team" value="${esc(u?.team || '')}"></div></div>
       <div class="two"><div class="field"><label for="u-mgr">Gestor</label><input type="text" id="u-mgr" maxlength="160" list="dl-mgr" value="${esc(u?.manager || '')}"></div>
       <div class="field"><label for="u-role">Perfil de acesso</label><select id="u-role" ${admin && (!u || u.active) ? '' : 'disabled'}>${['employee', 'manager'].map((r) => `<option value="${r}" ${(u?.role || 'employee') === r ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select>
-        <span class="hint">${admin ? `Gestores do RH veem as telas de gestão além da própria área. Máximo de ${MAX_MANAGERS} pessoas.` : 'Somente o admin geral altera o perfil de acesso.'}</span></div></div>
+        <span class="hint">${admin ? `Gestores do RH veem as telas de gestão além da própria área.` : 'Somente o admin geral altera o perfil de acesso.'}</span></div></div>
       ${options('dl-team', users.map((x) => x.team))}${options('dl-mgr', [...users.map((x) => x.manager), ...users.filter((x) => x.active).map((x) => x.name)])}
       ${u ? `<div class="row pw-row"><span style="flex:1"><b>Senha</b><br><span class="small muted">${esc(pwProblem || 'Para quem esqueceu a senha ou ainda não entrou.')}</span></span><button class="btn sm" type="button" id="u-pw" ${pwProblem ? 'disabled' : ''}>${icon('chave', 15)} Gerar senha provisória</button></div>`
         : '<p class="muted small" style="margin:0">Ao salvar, o sistema gera uma senha provisória para você repassar. Ela é trocada no primeiro acesso.</p>'}

@@ -18,7 +18,6 @@ from typing import Any
 from ..models import User
 from .text import MAX_EMAIL, clean, clean_email, norm, valid_email
 
-MAX_MANAGERS = 3
 MIN_PASSWORD = 8
 PERSON_FIELDS = {"name": "Nome", "email": "E-mail", "job_title": "Cargo", "manager": "Gestor", "team": "Time"}
 OPTIONAL_FIELDS = ("job_title", "manager", "team")
@@ -55,7 +54,7 @@ def reset_password_problem(me: User, target: User) -> str | None:
     return None
 
 
-def role_problem(me: User, target: User | None, role: str, users: Iterable[User]) -> str | None:
+def role_problem(me: User, target: User | None, role: str) -> str | None:
     if role == (target.role if target else "employee"):
         return None
     if target and target.role == "admin":
@@ -66,8 +65,6 @@ def role_problem(me: User, target: User | None, role: str, users: Iterable[User]
         return "Somente o admin geral pode alterar o perfil de acesso."
     if role == "manager" and target and not target.active:
         return "Reative o funcionário antes de torná-lo gestor do RH."
-    if role == "manager" and sum(u.role == "manager" and u.active for u in users) >= MAX_MANAGERS:
-        return f'Já existem {MAX_MANAGERS} gestores do RH. Volte um deles para "Funcionário" antes de definir outro.'
     return None
 
 

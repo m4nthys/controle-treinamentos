@@ -113,7 +113,7 @@ def list_employees(me: Manager, db: Db):
 def create_user(body: Person, me: Manager, db: Db):
     lock(db, LOCK_PEOPLE)
     users, person, role = all_users(db), clean_person(body.model_dump()), body.role or "employee"
-    check(person_problem(person, users) or role_problem(me, None, role, users))
+    check(person_problem(person, users) or role_problem(me, None, role))
     user = User(**person, role=role)
     password = set_provisional_password(user)
     db.add(user)
@@ -126,7 +126,7 @@ def update_user(user_id: int, body: Person, me: Manager, db: Db):
     lock(db, LOCK_PEOPLE)
     users, user, person = all_users(db), get_person(db, user_id, me), clean_person(body.model_dump())
     role = body.role or user.role
-    check(person_problem(person, users, user.id) or role_problem(me, user, role, users))
+    check(person_problem(person, users, user.id) or role_problem(me, user, role))
     for field, value in (person | {"role": role}).items():
         setattr(user, field, value)
     db.commit()

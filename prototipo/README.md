@@ -45,7 +45,7 @@ não é preciso escolher nada ao entrar, e cada um vê no menu só o que pode us
 | Admin geral (conta técnica) | — | sim | sim | não |
 
 - **Senha provisória**: gerada ao cadastrar ou importar, aparece uma única vez para o gestor repassar (há download em .csv) e é trocada no primeiro acesso. Quem esquece a senha pede outra a um gestor.
-- Só o admin geral altera perfis e gera senha para um gestor do RH. O limite de gestores é `MAX_MANAGERS`, em `public/people.js`.
+- Só o admin geral altera perfis e gera senha para um gestor do RH.
 - As permissões são conferidas no servidor. Senhas são guardadas com scrypt, a sessão dura 12 horas em cookie HttpOnly e 5 senhas erradas bloqueiam o e-mail por 15 minutos.
 - Em produção, publique atrás de HTTPS.
 

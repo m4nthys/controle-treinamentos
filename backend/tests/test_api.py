@@ -296,7 +296,6 @@ def test_roles_and_passwords(db, manager, admin):
         return client.put(f"/api/users/{person}", json=people[person] | {"role": role})
 
     fails(set_role(manager, ana, "manager"), 400, "Somente o admin geral")
-    fails(set_role(admin, ana, "manager"), 400, "Já existem 3")
     ok(set_role(admin, renata, "employee"))
     assert ok(set_role(admin, ana, "manager"))["role"] == "manager"
     fails(set_role(admin, renata, "admin"), 400, "inválido")

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 
 # Travas do PostgreSQL (valem para todas as instâncias da API ao mesmo tempo).
-LOCK_PEOPLE = 7001  # cadastro de funcionários: limite de gestores e importação
+LOCK_PEOPLE = 7001  # cadastro de funcionários: cadastro e importação em série
 LOCK_TRAININGS_IMPORT = 7002  # importação de treinamentos: evita duplicar em envios simultâneos
 LOCK_MIGRATIONS = 7003
 

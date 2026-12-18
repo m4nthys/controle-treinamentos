@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api/client';
-import { useAction, useMe, useSettings, useUsers } from '../api/hooks';
+import { useAction, useMe, useUsers } from '../api/hooks';
 import type { ProvisionalPassword, User } from '../api/types';
 import { formatDay, matches, plural, ROLE_LABEL } from '../lib/format';
 import {
@@ -92,7 +92,6 @@ function PeopleList({
   onPasswords: (passwords: ProvisionalPassword[]) => void;
 }) {
   const me = useMe();
-  const maxManagers = useSettings().data?.max_managers;
   const [view, setView] = useState<View>('active');
   const [search, setSearch] = useState('');
   const [team, setTeam] = useState('');
@@ -134,7 +133,6 @@ function PeopleList({
           value,
           label: VIEWS[value][0],
           count: users.filter(VIEWS[value][1]).length,
-          suffix: value === 'manager' && maxManagers ? `de ${maxManagers}` : undefined,
         }))}
       />
       <Filters>
@@ -243,7 +241,6 @@ function PersonModal({
   onClose: () => void;
 }) {
   const isAdmin = useMe().role === 'admin';
-  const maxManagers = useSettings().data?.max_managers;
   const { toast, confirm } = useFeedback();
   const { busy, error, run } = useAction();
   const [person, setPerson] = useState({
@@ -330,7 +327,7 @@ function PersonModal({
             user?.role === 'admin'
               ? 'O perfil do admin geral não muda por aqui.'
               : isAdmin
-              ? `Gestores do RH veem as telas de gestão além da própria área. Máximo de ${maxManagers ?? '…'} pessoas.`
+              ? `Gestores do RH veem as telas de gestão além da própria área.`
               : 'Somente o admin geral altera o perfil de acesso.'
           }
         />

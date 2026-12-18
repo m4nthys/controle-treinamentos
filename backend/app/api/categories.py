@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from ..deps import Db, Manager, Me
 from ..errors import bad_request, not_found
 from ..models import Category, Setting
-from ..rules.people import MAX_MANAGERS
 from ..rules.text import parse_number
 from ..rules.trainings import DEFAULT_ANNUAL_GOAL
 
@@ -72,7 +71,7 @@ def update_category(category_id: int, body: Limits, me: Manager, db: Db):
 
 @router.get("/settings")
 def get_settings(me: Me, db: Db):
-    return {"annual_goal": annual_goal(db), "max_managers": MAX_MANAGERS}
+    return {"annual_goal": annual_goal(db)}
 
 
 @router.put("/settings")
@@ -82,4 +81,4 @@ def update_settings(body: SettingsChange, me: Manager, db: Db):
         raise bad_request("Meta anual inválida.")
     db.merge(Setting(key=GOAL, value=str(goal)))
     db.commit()
-    return {"annual_goal": goal, "max_managers": MAX_MANAGERS}
+    return {"annual_goal": goal}

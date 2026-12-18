@@ -7,7 +7,6 @@
 //   manager:  a própria área + telas de gestão do RH
 //   admin:    conta técnica; tudo da gestão + define quem é gestor. Não tem meta de treinamentos.
 export const ROLES = { employee: 'Funcionário', manager: 'Gestor do RH', admin: 'Admin geral' };
-export const MAX_MANAGERS = 3;
 export const isManager = (u) => u?.role === 'manager' || u?.role === 'admin';
 // Quem entra nos resultados da empresa: funcionários ativos (inclusive os gestores do RH).
 export const countsForCompany = (u) => !!u.active && u.role !== 'admin';
@@ -48,14 +47,11 @@ export function resetPasswordProblem(me, target) {
   if (!target.active) return 'Reative o funcionário antes de gerar uma nova senha.';
   return null;
 }
-export function roleProblem(me, target, role, users) {
+export function roleProblem(me, target, role) {
   if (role === (target?.role ?? 'employee')) return null;
   if (role !== 'employee' && role !== 'manager') return 'Perfil de acesso inválido.';
   if (me.role !== 'admin') return 'Somente o admin geral pode alterar o perfil de acesso.';
   if (role === 'manager' && target && !target.active) return 'Reative o funcionário antes de torná-lo gestor do RH.';
-  if (role === 'manager' && users.filter((u) => u.role === 'manager' && u.active).length >= MAX_MANAGERS) {
-    return `Já existem ${MAX_MANAGERS} gestores do RH. Volte um deles para "Funcionário" antes de definir outro.`;
-  }
   return null;
 }
 export function deactivateProblem(me, target) {
