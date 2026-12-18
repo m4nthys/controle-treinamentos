@@ -691,9 +691,7 @@ textarea {
   min-height: 22px;
   line-height: 18px;
 }
-td .pill,
-td .person a,
-td .person b {
+td .pill {
   white-space: nowrap;
 }
 .tone-neutral {
