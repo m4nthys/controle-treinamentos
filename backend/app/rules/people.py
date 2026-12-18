@@ -3,7 +3,9 @@
 O perfil fica no cadastro; não há escolha de perfil ao entrar.
   employee: só a própria área
   manager:  a própria área + telas de gestão do RH
-  admin:    conta técnica; tudo da gestão + define quem é gestor. Não tem meta de treinamentos.
+  admin:    funcionário que faz tudo o que o gestor do RH faz, e mais: define quem é gestor e edita, desativa e
+            gera senha para os gestores. A conta do admin só é editada por ele mesmo (o RH não mexe nela).
+Todos enviam certificados, e quem é gestor do RH ou admin aprova (inclusive os próprios envios).
 
 As funções *_problem devolvem a mensagem do que impede a ação, ou None quando ela é permitida.
 """
@@ -27,8 +29,8 @@ def is_manager(user: User) -> bool:
 
 
 def counts_for_company(user: User) -> bool:
-    """Quem entra nos resultados da empresa: funcionários ativos (inclusive os gestores do RH)."""
-    return user.active and user.role != "admin"
+    """Quem entra nos resultados da empresa: funcionários ativos (gestores do RH e admin geral inclusive)."""
+    return user.active
 
 
 # ---------- Senhas e permissões ----------
@@ -56,6 +58,8 @@ def reset_password_problem(me: User, target: User) -> str | None:
 def role_problem(me: User, target: User | None, role: str, users: Iterable[User]) -> str | None:
     if role == (target.role if target else "employee"):
         return None
+    if target and target.role == "admin":
+        return "O perfil do admin geral não pode ser alterado."
     if role not in ("employee", "manager"):
         return "Perfil de acesso inválido."
     if me.role != "admin":
@@ -64,6 +68,13 @@ def role_problem(me: User, target: User | None, role: str, users: Iterable[User]
         return "Reative o funcionário antes de torná-lo gestor do RH."
     if role == "manager" and sum(u.role == "manager" and u.active for u in users) >= MAX_MANAGERS:
         return f'Já existem {MAX_MANAGERS} gestores do RH. Volte um deles para "Funcionário" antes de definir outro.'
+    return None
+
+
+def admin_account_problem(me: User, target: User) -> str | None:
+    """A conta do admin geral é protegida: o gestor do RH não edita, desativa nem reativa."""
+    if target.role == "admin" and me.role != "admin":
+        return "Somente o admin geral altera a conta do admin geral."
     return None
 
 
@@ -137,8 +148,6 @@ def resolve_people_import(rows: list[dict[str, Any]], users: list[User], me: Use
             errors.append(f"E-mail inválido: {email}")
         elif email in line_of:
             errors.append(f"E-mail repetido (já está na linha {line_of[email]})")
-        elif user and user.role == "admin":
-            errors.append("E-mail reservado para a conta de admin geral")
         if errors:
             out.append(person | {"status": "error", "message": " · ".join(errors), "changes": []})
             continue
@@ -152,10 +161,14 @@ def resolve_people_import(rows: list[dict[str, Any]], users: list[User], me: Use
             for f, label in PERSON_FIELDS.items()
             if f in person and person[f] != getattr(user, f)
         ]
+        if changes and (problem := admin_account_problem(me, user)):  # na planilha do RH ele só pode constar igual
+            out.append(person | {"status": "error", "message": problem, "changes": []})
+            continue
         status = "reactivated" if not user.active else "updated" if changes else "unchanged"
         out.append(person | {"user_id": user.id, "status": status, "changes": changes})
 
-    missing = [u for u in users if counts_for_company(u) and u.id not in present]
+    # o admin geral é funcionário como os outros na planilha, mas sair dela não o desliga nem tira o acesso dele
+    missing = [u for u in users if counts_for_company(u) and u.role != "admin" and u.id not in present]
     return {
         "rows": out,
         "deactivate": [

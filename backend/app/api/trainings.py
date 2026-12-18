@@ -183,9 +183,7 @@ def list_trainings(
 
 @router.post("")
 def submit_training(form: Annotated[TrainingForm, multipart], me: Me, db: Db, files: Files):
-    """Funcionário envia um certificado, que vai para a aprovação do RH."""
-    if me.role == "admin":
-        raise forbidden("O admin geral é uma conta técnica e não tem meta de treinamentos.")
+    """Qualquer pessoa logada (inclusive gestor e admin) envia um certificado para a aprovação do RH."""
     values = training_values(db, form, need_institution=True)
     cert = read_certificate(form.file)
     if not cert:
@@ -203,7 +201,7 @@ def submit_training(form: Annotated[TrainingForm, multipart], me: Me, db: Db, fi
 def launch_training(form: Annotated[BatchForm, multipart], me: Manager, db: Db, files: Files):
     """RH lança um treinamento para um ou vários funcionários, com lista de presença opcional."""
     values = training_values(db, form, need_institution=False)
-    query = select(User.id).where(User.id.in_(form.user_ids), User.active, User.role != "admin")
+    query = select(User.id).where(User.id.in_(form.user_ids), User.active)
     user_ids = list(db.scalars(query))
     if not user_ids:
         raise bad_request("Selecione ao menos um funcionário.")

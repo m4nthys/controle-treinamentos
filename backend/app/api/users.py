@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 from ..clock import now
 from ..database import LOCK_PEOPLE, lock
 from ..deps import Db, Manager
-from ..errors import bad_request, check, not_found
+from ..errors import bad_request, check, forbidden, not_found
 from ..models import User
 from ..rules.people import (
     PERSON_FIELDS,
+    admin_account_problem,
     clean_person,
     deactivate_problem,
     import_commit_problem,
@@ -69,10 +70,12 @@ def all_users(db: Session) -> list[User]:
     return list(db.scalars(select(User).order_by(User.name)))
 
 
-def get_person(db: Session, user_id: int) -> User:
+def get_person(db: Session, user_id: int, me: User) -> User:
     user = db.get(User, user_id)
-    if not user or user.role == "admin":
+    if not user:
         raise not_found("Funcionário não encontrado.")
+    if problem := admin_account_problem(me, user):
+        raise forbidden(problem)
     return user
 
 
@@ -96,13 +99,13 @@ def set_provisional_password(user: User) -> dict[str, str]:
 
 @router.get("/users")
 def list_users(me: Manager, db: Db):
-    return [user_view(u, me) for u in all_users(db) if u.role != "admin"]
+    return [user_view(u, me) for u in all_users(db)]
 
 
 @router.get("/employees")
 def list_employees(me: Manager, db: Db):
     """Lista curta dos ativos, para escolher participantes."""
-    query = select(User).where(User.active, User.role != "admin").order_by(User.name)
+    query = select(User).where(User.active).order_by(User.name)
     return [{f: getattr(u, f) for f in ("id", "name", "email", "team")} for u in db.scalars(query)]
 
 
@@ -121,7 +124,7 @@ def create_user(body: Person, me: Manager, db: Db):
 @router.put("/users/{user_id}")
 def update_user(user_id: int, body: Person, me: Manager, db: Db):
     lock(db, LOCK_PEOPLE)
-    users, user, person = all_users(db), get_person(db, user_id), clean_person(body.model_dump())
+    users, user, person = all_users(db), get_person(db, user_id, me), clean_person(body.model_dump())
     role = body.role or user.role
     check(person_problem(person, users, user.id) or role_problem(me, user, role, users))
     for field, value in (person | {"role": role}).items():
@@ -132,7 +135,7 @@ def update_user(user_id: int, body: Person, me: Manager, db: Db):
 
 @router.put("/users/{user_id}/active")
 def set_active(user_id: int, body: ActiveChange, me: Manager, db: Db):
-    user = get_person(db, user_id)
+    user = get_person(db, user_id, me)
     if body.active:
         reactivate(user)
     else:
@@ -145,7 +148,7 @@ def set_active(user_id: int, body: ActiveChange, me: Manager, db: Db):
 @router.post("/users/passwords")
 def reset_passwords(body: UserIds, me: Manager, db: Db):
     """Gera senhas provisórias para uma ou várias pessoas."""
-    people = [get_person(db, i) for i in dict.fromkeys(body.ids)]
+    people = [get_person(db, i, me) for i in dict.fromkeys(body.ids)]
     if not people:
         raise bad_request("Nenhum funcionário selecionado.")
     for user in people:

@@ -174,7 +174,7 @@ function PeopleList({
                 name={u.name}
                 title={
                   <>
-                    <b>{u.name}</b> {u.role === 'manager' && <Pill tone="info">{ROLE_LABEL.manager}</Pill>}
+                    <b>{u.name}</b> {u.role !== 'employee' && <Pill tone="info">{ROLE_LABEL[u.role]}</Pill>}
                   </>
                 }
                 detail={u.email}
@@ -188,23 +188,25 @@ function PeopleList({
           {
             header: '',
             align: 'right',
-            cell: (u) => (
-              <Row nowrap align="end">
-                <Button small onClick={() => onEdit(u)}>
-                  Editar
-                </Button>
-                {!u.active && (
-                  <Button small onClick={() => setActive(u, true)}>
-                    Reativar
+            cell: (u) =>
+              // a conta do admin geral só é alterada por ele mesmo; para o RH a linha é só consulta
+              u.role === 'admin' && me.role !== 'admin' ? null : (
+                <Row nowrap align="end">
+                  <Button small onClick={() => onEdit(u)}>
+                    Editar
                   </Button>
-                )}
-                {u.active && u.id !== me.id && (
-                  <Button small variant="bad" onClick={() => setActive(u, false)}>
-                    Desativar
-                  </Button>
-                )}
-              </Row>
-            ),
+                  {!u.active && (
+                    <Button small onClick={() => setActive(u, true)}>
+                      Reativar
+                    </Button>
+                  )}
+                  {u.active && u.id !== me.id && u.role !== 'admin' && (
+                    <Button small variant="bad" onClick={() => setActive(u, false)}>
+                      Desativar
+                    </Button>
+                  )}
+                </Row>
+              ),
           },
         ]}
       />
@@ -315,13 +317,16 @@ function PersonModal({
           label="Perfil de acesso"
           value={person.role}
           onChange={set('role')}
-          disabled={!isAdmin || user?.active === false}
+          disabled={!isAdmin || user?.active === false || user?.role === 'admin'}
           options={[
             { value: 'employee', label: ROLE_LABEL.employee },
             { value: 'manager', label: ROLE_LABEL.manager },
+            ...(user?.role === 'admin' ? [{ value: 'admin', label: ROLE_LABEL.admin }] : []),
           ]}
           note={
-            isAdmin
+            user?.role === 'admin'
+              ? 'O perfil do admin geral não muda por aqui.'
+              : isAdmin
               ? `Gestores do RH veem as telas de gestão além da própria área. Máximo de ${maxManagers ?? '…'} pessoas.`
               : 'Somente o admin geral altera o perfil de acesso.'
           }

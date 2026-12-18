@@ -132,11 +132,12 @@ def test_reject_needs_reason(employee, manager):
 def test_batch_ignores_inactive_and_shares_file(db, manager):
     ids = [user_id(db, u) for u in ("ana.souza", "bruno.lima", "otavio.reis", "admin")]
     form = FORM | {"name": "Lista de presença", "institution": "", "user_ids": [str(i) for i in ids]}
-    assert ok(manager.post("/api/trainings/batch", data=form, files={"file": PDF})) == {"created": 2}
+    assert ok(manager.post("/api/trainings/batch", data=form, files={"file": PDF})) == {"created": 3}  # o admin entra
     created = ok(manager.get("/api/trainings?scope=all&q=lista de presen"))
-    assert [(t["status"], t["source"], t["has_cert"]) for t in created] == [("approved", "hr", True)] * 2
+    assert [(t["status"], t["source"], t["has_cert"]) for t in created] == [("approved", "hr", True)] * 3
     ok(manager.delete(f"/api/trainings/{created[0]['id']}"))
-    assert manager.get(f"/api/trainings/{created[1]['id']}/certificate").status_code == 200
+    ok(manager.delete(f"/api/trainings/{created[1]['id']}"))
+    assert manager.get(f"/api/trainings/{created[2]['id']}/certificate").status_code == 200
     fails(manager.post("/api/trainings/batch", data=FORM), 400, "ao menos um")
 
 
@@ -151,8 +152,46 @@ def test_filters(manager):
     assert {t["source"] for t in find(source="hr")} == {"hr"}
 
 
-def test_admin_has_no_trainings(admin):
-    fails(admin.post("/api/trainings", data=FORM, files={"file": PDF}), 403, "conta técnica")
+def test_admin_sends_and_reviews_like_a_manager(db, admin, manager, employee):
+    """O admin envia como funcionário e faz tudo o que o gestor do RH faz com treinamentos."""
+    mine = ok(admin.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+    me = ok(admin.get("/api/me"))
+    assert me["my_pending"] == 1 and me["approvals"] == ok(manager.get("/api/me"))["approvals"] > 0
+    assert ok(manager.post("/api/trainings/approve", json={"ids": [mine]})) == {"approved": 1}  # o RH aprova o dele
+    assert ok(admin.get("/api/progress"))["totals"]["counted"] == 1.5
+
+    other = ok(employee.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+    assert ok(admin.post("/api/trainings/approve", json={"ids": [other]})) == {"approved": 1}
+    own = ok(admin.post("/api/trainings", data=FORM | {"name": "Outro"}, files={"file": PDF}))["id"]
+    assert ok(admin.post("/api/trainings/reject", json={"ids": [own], "reason": "Certificado ilegível."})) == {
+        "rejected": 1
+    }
+
+
+def test_admin_launches_and_imports_trainings(db, admin):
+    ana = user_id(db, "ana.souza")
+    assert ok(admin.post("/api/trainings/batch", data=FORM | {"user_ids": [str(ana)]})) == {"created": 1}
+    row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Inglês", "course": "X", "hours": "2"}
+    assert ok(admin.post("/api/trainings/import", json={"rows": [row], "commit": True}))["created"] == 1
+
+
+def test_manager_approves_their_own_training(manager):
+    mine = ok(manager.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+    assert ok(manager.post("/api/trainings/approve", json={"ids": [mine]})) == {"approved": 1}
+    again = ok(manager.post("/api/trainings", data=FORM | {"name": "Outro"}, files={"file": PDF}))["id"]
+    reason = {"ids": [again], "reason": "Certificado ilegível."}
+    assert ok(manager.post("/api/trainings/reject", json=reason)) == {"rejected": 1}
+
+
+def test_admin_is_launch_and_import_target(db, manager):
+    admin_id = user_id(db, "admin")
+    form = FORM | {"name": "Para todos", "institution": "", "user_ids": [str(admin_id)]}
+    assert ok(manager.post("/api/trainings/batch", data=form)) == {"created": 1}
+    row = {"line": 2, "email": "admin@marlabs.com", "category": "Inglês", "course": "Importado", "hours": "3"}
+    result = ok(manager.post("/api/trainings/import", json={"rows": [row], "commit": True}))
+    assert (result["created"], result["rows"][0]["status"]) == (1, "ok")
+    mine = ok(manager.get(f"/api/trainings?scope=all&user_id={admin_id}"))
+    assert {t["name"] for t in mine} == {"Para todos", "Importado"}
 
 
 def test_too_large_upload(employee):
@@ -163,10 +202,10 @@ def test_too_large_upload(employee):
 
 
 # ---------- empresa ----------
-def test_overview_excludes_inactive_and_admin(manager):
+def test_overview_excludes_inactive_but_counts_admin(manager):
     data = ok(manager.get("/api/overview?year=2026"))
     names = {e["name"] for e in data["employees"]}
-    assert "Ana Souza" in names and not {"Otávio Reis", "Admin geral"} & names
+    assert {"Ana Souza", "Admin geral"} <= names and "Otávio Reis" not in names
     assert sum(data["monthly"]) == pytest.approx(sum(e["totals"]["approved"] for e in data["employees"]))
     assert data["pending_count"] == ok(manager.get("/api/me"))["approvals"]
     assert 2025 in data["years"] and 2026 in data["years"]
@@ -205,6 +244,10 @@ def test_roles_and_passwords(db, manager, admin):
     ok(set_role(admin, renata, "employee"))
     assert ok(set_role(admin, ana, "manager"))["role"] == "manager"
     fails(set_role(admin, renata, "admin"), 400, "inválido")
+    boss = user_id(db, "admin")
+    assert people[boss]["role"] == "admin" and people[boss]["reset_password_problem"]
+    fails(set_role(admin, boss, "employee"), 400, "não pode ser alterado")
+    assert ok(admin.put(f"/api/users/{boss}", json=people[boss] | {"team": "Diretoria"}))["role"] == "admin"
 
 
 def test_deactivation_cuts_access(db, admin, login):
@@ -213,7 +256,8 @@ def test_deactivation_cuts_access(db, admin, login):
     fails(client.get("/api/me"), 401)
     person = ok(admin.put(f"/api/users/{paulo}/active", json={"active": True}))
     assert (person["active"], person["role"]) == (True, "employee")
-    fails(admin.put(f"/api/users/{user_id(db, 'admin')}/active", json={"active": False}), 404)
+    boss = user_id(db, "admin")
+    fails(admin.put(f"/api/users/{boss}/active", json={"active": False}), 400, "não pode ser desativada")
 
 
 def test_people_import(db, manager, login):
@@ -231,6 +275,38 @@ def test_people_import(db, manager, login):
     login("recem", result["passwords"][0]["password"])
     again = ok(manager.post("/api/users/import", json={"rows": rows}))
     assert {r["status"] for r in again["rows"]} == {"unchanged"} and not again["deactivate"]
+
+
+def test_admin_is_in_the_people_sheet_and_never_dismissed(db, manager, admin):
+    boss = user_id(db, "admin")
+    people = [u for u in ok(manager.get("/api/users")) if u["active"] and u["id"] != boss]
+    rows = [{"line": i, "name": u["name"], "email": u["email"]} for i, u in enumerate(people, 2)]
+    # fora da planilha: o admin não é desligado nem perde o perfil
+    assert ok(manager.post("/api/users/import", json={"rows": rows}))["deactivate"] == []
+    ok(manager.post("/api/users/import", json={"rows": rows, "commit": True, "expect_deactivate": 0}))
+    assert ok(admin.get("/api/me"))["role"] == "admin"
+    # na planilha: o RH só pode deixá-lo igual; quem muda os dados dele é o próprio admin
+    row = {"line": 99, "name": "Admin geral", "email": "admin@marlabs.com", "job_title": "Diretor"}
+    again = ok(manager.post("/api/users/import", json={"rows": [*rows, row]}))
+    assert (again["rows"][-1]["status"], "Somente o admin geral" in again["rows"][-1]["message"]) == ("error", True)
+    result = ok(admin.post("/api/users/import", json={"rows": [*rows, row], "commit": True, "expect_deactivate": 0}))
+    assert result["rows"][-1]["status"] == "updated"
+    assert next(u for u in ok(manager.get("/api/users")) if u["id"] == boss)["job_title"] == "Diretor"
+    assert ok(admin.get("/api/me"))["role"] == "admin"
+
+
+def test_admin_account_is_protected_from_the_hr_manager(db, manager, admin):
+    boss, renata = user_id(db, "admin"), user_id(db, "renata.dias")
+    person = {u["id"]: u for u in ok(manager.get("/api/users"))}
+    fails(manager.put(f"/api/users/{boss}", json=person[boss] | {"name": "Outro nome"}), 403, "Somente o admin geral")
+    fails(manager.put(f"/api/users/{boss}/active", json={"active": False}), 403, "Somente o admin geral")
+    fails(manager.put(f"/api/users/{boss}/active", json={"active": True}), 403, "Somente o admin geral")
+    fails(manager.post("/api/users/passwords", json={"ids": [boss]}), 403, "Somente o admin geral")
+    # o admin mexe nos gestores e na própria conta, mas ninguém desativa o admin
+    assert ok(admin.put(f"/api/users/{renata}", json=person[renata] | {"team": "Novo"}))["team"] == "Novo"
+    assert ok(admin.put(f"/api/users/{renata}/active", json={"active": False}))["active"] is False
+    assert ok(admin.put(f"/api/users/{boss}", json=person[boss] | {"team": "Diretoria"}))["team"] == "Diretoria"
+    fails(admin.put(f"/api/users/{boss}/active", json={"active": False}), 400, "não pode ser desativada")
 
 
 # ---------- importação de treinamentos ----------
@@ -276,6 +352,16 @@ def test_first_admin(app, empty_db, capsys):
     with TestClient(app) as client:
         me = ok(client.post("/api/auth/login", json={"email": "chefe@empresa.com", "password": password}))
         assert (me["role"], me["must_change"]) == ("admin", True)
+
+
+def test_admin_command_promotes_an_imported_employee(app, empty_db, capsys):
+    empty_db.add(User(name="Chefe", email="chefe@empresa.com", role="employee"))
+    empty_db.commit()
+    cli.admin("chefe@empresa.com")
+    password = capsys.readouterr().out.strip().rsplit(" ", 1)[1]
+    with TestClient(app) as client:
+        me = ok(client.post("/api/auth/login", json={"email": "chefe@empresa.com", "password": password}))
+        assert (me["name"], me["role"]) == ("Chefe", "admin")
 
 
 def test_s3_storage(monkeypatch):

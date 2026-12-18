@@ -128,7 +128,7 @@ def test_trainings_import_statuses():
     existing = {(1, "antigo", date(2026, 5, 10))}
     rows = [r | {"line": i} for i, r in enumerate(rows, 2)]
     result = resolve_trainings_import(rows, users, CATEGORIES, existing)
-    statuses = ["ok", "duplicate", "adjusted", "duplicate", "error", "ok", "error", "error"]
+    statuses = ["ok", "duplicate", "adjusted", "duplicate", "error", "ok", "ok", "error"]  # o admin é funcionário
     assert [r["status"] for r in result] == statuses
     assert result[4]["message"] == "Funcionário desativado: Otávio Reis"
     assert result[7]["message"].count(" · ") == 4
@@ -154,12 +154,31 @@ def test_people_import():
         {"name": "Admin", "email": "admin@x.com"},
     ]
     result = resolve_people_import([r | {"line": i} for i, r in enumerate(rows, 2)], users, me)
-    statuses = ["updated", "reactivated", "updated", "new", "error", "error"]
+    statuses = ["updated", "reactivated", "updated", "new", "error", "unchanged"]  # o admin é funcionário
     assert [r["status"] for r in result["rows"]] == statuses
     assert result["rows"][0]["changes"] == [{"field": "job_title", "label": "Cargo", "from": "Analista", "to": None}]
     assert {c["field"]: c["to"] for c in result["rows"][2]["changes"]}["email"] == "novo@x.com"
     assert [u["name"] for u in result["deactivate"]] == ["Sai Daqui"]
     assert result["self_missing"]
+
+
+def test_admin_missing_from_sheet_is_not_deactivated():
+    me = person(1, "Carla", "carla@x.com", role="manager")
+    users = [me, person(9, "Admin", "admin@x.com", role="admin"), person(2, "Bruno", "bruno@x.com")]
+    rows = [{"line": 2, "name": "Carla", "email": "carla@x.com"}]
+    result = resolve_people_import(rows, users, me)
+    assert [u["name"] for u in result["deactivate"]] == ["Bruno"]
+
+
+def test_only_the_admin_changes_the_admin_in_the_sheet():
+    boss = person(9, "Admin", "admin@x.com", role="admin")
+    hr = person(1, "Carla", "carla@x.com", role="manager")
+    rows = [{"line": 2, "name": "Admin", "email": "admin@x.com", "team": "Diretoria"}]
+    by_hr = resolve_people_import(rows, [hr, boss], hr)["rows"][0]
+    assert by_hr["status"] == "error" and "Somente o admin geral" in by_hr["message"]
+    assert resolve_people_import(rows, [hr, boss], boss)["rows"][0]["status"] == "updated"
+    same = [{"line": 2, "name": "Admin", "email": "admin@x.com"}]
+    assert resolve_people_import(same, [hr, boss], hr)["rows"][0]["status"] == "unchanged"
 
 
 def test_person_with_error_in_sheet_is_not_deactivated():

@@ -42,7 +42,7 @@ export function App() {
   );
 }
 
-// O menu segue o perfil: gestores do RH veem a própria área e a gestão; o admin geral, só a gestão.
+// O menu segue o perfil: gestores do RH e o admin geral veem a própria área e a gestão, com as mesmas telas.
 function navGroups(me: Me): NavGroup[] {
   const mine: NavGroup = {
     title: 'Minha área',
@@ -65,7 +65,7 @@ function navGroups(me: Me): NavGroup[] {
       { to: '/categorias', label: 'Categorias e regras', icon: 'ajustes' },
     ],
   };
-  return { admin: [management], manager: [mine, management], employee: [mine] }[me.role];
+  return { admin: [mine, management], manager: [mine, management], employee: [mine] }[me.role];
 }
 
 function Inside({ me }: { me: Me }) {
@@ -92,13 +92,9 @@ function Inside({ me }: { me: Me }) {
       onLogout={logout}
     >
       <Routes>
-        {me.role !== 'admin' && (
-          <>
-            <Route path="/dashboard" element={<MyProgress />} />
-            <Route path="/treinamentos" element={<MyTrainings />} />
-            <Route path="/enviar" element={<SubmitCertificate key={key} /* a cada visita, formulário novo */ />} />
-          </>
-        )}
+        <Route path="/dashboard" element={<MyProgress />} />
+        <Route path="/treinamentos" element={<MyTrainings />} />
+        <Route path="/enviar" element={<SubmitCertificate key={key} /* a cada visita, formulário novo */ />} />
         {me.role !== 'employee' && (
           <>
             <Route path="/painel" element={<Dashboard />} />

@@ -36,8 +36,13 @@ def admin(email: str | None) -> None:
         if not user:
             if not email or not valid_email(clean_email(email)):
                 sys.exit("Ainda não há admin geral. Informe o e-mail: python -m app.cli admin --email nome@empresa.com")
-            user = User(name="Admin geral", email=clean_email(email), role="admin")
-            db.add(user)
+            # o admin é um funcionário: se o e-mail já veio pela planilha do RH, a mesma conta passa a ser admin
+            user = db.scalar(select(User).where(User.email == clean_email(email)))
+            if user:
+                user.role, user.active, user.deactivated_at = "admin", True, None
+            else:
+                user = User(name="Admin geral", email=clean_email(email), role="admin")
+                db.add(user)
         elif email and clean_email(email) != user.email:
             sys.exit(f"O admin geral já existe ({user.email}). Rode sem --email para gerar uma nova senha.")
         user.password_hash, user.must_change = hash_password(password, random=True), True

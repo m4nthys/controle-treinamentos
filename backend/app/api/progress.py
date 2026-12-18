@@ -67,9 +67,9 @@ def get_progress(me: Me, db: Db, user_id: int | None = None, year: int | None = 
 
 @router.get("/overview")
 def get_overview(me: Manager, db: Db, year: int | None = None):
-    """Resultados da empresa: só funcionários ativos (desativados e o admin ficam de fora)."""
+    """Resultados da empresa: só funcionários ativos (o admin geral conta como os outros)."""
     year = year or today().year
-    people = list(db.scalars(select(User).where(User.active, User.role != "admin").order_by(User.name)))
+    people = list(db.scalars(select(User).where(User.active).order_by(User.name)))
     progress = progress_for(db, [u.id for u in people], year)
     query = (
         select(cycle_month, func.sum(Training.hours))

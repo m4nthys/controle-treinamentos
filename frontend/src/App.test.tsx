@@ -66,10 +66,14 @@ test('senha provisória obriga a criar a própria senha', async () => {
 test.each([
   ['employee', true, false],
   ['manager', true, true],
-  ['admin', false, true],
+  ['admin', true, true],
 ] as const)('menu do perfil %s', async (role, ownArea, management) => {
   open({ '/me': [200, { ...person, role }] });
   await screen.findByRole('navigation');
   expect(!!screen.queryByRole('link', { name: /Meus treinamentos/ })).toBe(ownArea);
   expect(!!screen.queryByRole('link', { name: /Painel geral/ })).toBe(management);
+  // o admin geral tem as mesmas telas de gestão do gestor do RH, inclusive as de aprovar e lançar
+  for (const name of [/Aprovações/, /Lançar treinamento/, /Importar treinamentos/]) {
+    expect(!!screen.queryByRole('link', { name })).toBe(management);
+  }
 });
