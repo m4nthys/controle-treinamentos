@@ -32,10 +32,10 @@ export function Page({
   );
 }
 
-/** Telas sem menu: entrada e primeiro acesso. */
+/** Telas sem menu: entrada e primeiro acesso. Sempre no tema claro. */
 export function EntryPage({ title, subtitle, children }: Children & { title: string; subtitle: string }) {
   return (
-    <main className="entry">
+    <main className="entry light">
       <Card>
         <Stack size="lg">
           <img className="entry-logo" src="/brand/logo.png" alt="Marlabs" width={220} height={58} />

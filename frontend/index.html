@@ -7,6 +7,22 @@
     <title>Mars Skill Hub</title>
     <link rel="icon" type="image/png" href="/brand/favicon.png" />
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Jost:wght@600&family=Open+Sans:wght@400;600&display=swap"
+    />
+    <script>
+      // Tema antes de a página aparecer, para não piscar: o salvo ou, sem escolha, o do computador.
+      // A troca fica em src/ui/theme.tsx.
+      let tema = null;
+      try {
+        tema = localStorage.getItem('tema');
+      } catch {}
+      tema ??= matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.classList.toggle('dark', tema === 'dark');
+    </script>
   </head>
   <body>
     <div id="root"></div>

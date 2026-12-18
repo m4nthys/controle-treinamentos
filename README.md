@@ -51,16 +51,20 @@ A documentação interativa da API fica em http://localhost:8000/api/docs.
 
 Rodam a cada envio no GitHub Actions e no GitLab CI. O GitHub também sobe o sistema inteiro com Docker.
 
-## Como aplicar o design system
+## Design system
+
+O sistema segue o Marlabs Design System (`DESIGN.md`), nos temas claro e escuro. O tema começa pelo do
+computador e a escolha feita no botão do menu fica salva no navegador; a tela de entrada é sempre clara.
 
 Toda a aparência está em `frontend/src/design` e `frontend/src/ui`. As telas não têm cor, fonte nem
 espaçamento próprios, e os testes impedem que isso mude.
 
 | Para mudar | Edite |
 |---|---|
-| Cores, fontes, espaços, bordas, sombras | `src/design/tokens.css` |
+| Cores (claro e escuro), fontes, espaços, bordas, sombras | `src/design/tokens.css` |
 | Formato de um botão, campo, tabela, cartão | o componente em `src/ui` e o estilo em `src/ui/ui.css` |
 | Ícones | `src/ui/icons.tsx` |
+| Troca de tema | `src/ui/theme.tsx` (botão) e `index.html` (tema ao abrir) |
 
 Se a designer entregar uma biblioteca de componentes pronta, troque o conteúdo dos componentes de `src/ui`
 mantendo os nomes: as telas continuam funcionando sem alteração.

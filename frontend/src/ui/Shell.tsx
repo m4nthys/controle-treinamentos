@@ -2,7 +2,9 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Me } from '../api/types';
 import { ROLE_LABEL } from '../lib/format';
+import { Button } from './actions';
 import { Icon, type IconName } from './icons';
+import { ThemeButton } from './theme';
 
 export interface NavGroup {
   title: string;
@@ -65,14 +67,13 @@ export function Shell({
             <span className="who-email">{me.email}</span>
           </div>
           <div className="who-actions">
-            <button type="button" onClick={onChangePassword}>
-              <Icon name="chave" size={16} />
+            <Button small icon="chave" onClick={onChangePassword}>
               Senha
-            </button>
-            <button type="button" onClick={onLogout}>
-              <Icon name="sair" size={16} />
+            </Button>
+            <Button small icon="sair" onClick={onLogout}>
               Sair
-            </button>
+            </Button>
+            <ThemeButton />
           </div>
         </div>
       </aside>

@@ -77,3 +77,13 @@ test.each([
     expect(!!screen.queryByRole('link', { name })).toBe(management);
   }
 });
+
+test('o botão de tema alterna entre claro e escuro e guarda a escolha', async () => {
+  open({ '/me': [200, person] });
+  fireEvent.click(await screen.findByRole('button', { name: 'Usar tema escuro' }));
+  expect(document.documentElement.classList.contains('dark')).toBe(true);
+  expect(localStorage.getItem('tema')).toBe('dark');
+  fireEvent.click(screen.getByRole('button', { name: 'Usar tema claro' }));
+  expect(document.documentElement.classList.contains('dark')).toBe(false);
+  expect(localStorage.getItem('tema')).toBe('light');
+});
