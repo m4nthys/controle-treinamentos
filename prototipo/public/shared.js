@@ -66,7 +66,10 @@ export function parseDateValue(v) {
   return { date: iso };
 }
 export function parseHoursValue(v) {
-  const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^\d,.-]/g, '').replace(',', '.'));
+  // Igual ao backend: com vírgula, o ponto é separador de milhar ("1.234,5"); sem vírgula, o ponto é decimal ("1.5").
+  let text = typeof v === 'number' ? '' : String(v ?? '').replace(/[^\d,.-]/g, '');
+  if (text.includes(',')) text = text.replaceAll('.', '').replace(',', '.');
+  const n = typeof v === 'number' ? v : parseFloat(text);
   return Number.isFinite(n) && n > 0 && n <= 1000 ? Math.round(n * 100) / 100 : null;
 }
 export const dupKey = (userId, name, date) => `${userId}|${norm(name)}|${date || ''}`;

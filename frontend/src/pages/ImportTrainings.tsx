@@ -42,22 +42,22 @@ const send = (rows: SheetRecord[], commit: boolean) =>
 function downloadTemplate() {
   const year = currentYear();
   const header = [
-    'E-mail',
-    'Nome completo',
+    'Nome Completo',
+    'Email Marlabs',
     'Classificação',
-    'Nome do curso/certificação',
-    'Instituição',
+    'Nome do curso/ certificação',
     'Quantidade de horas',
     'Data de conclusão',
+    'Qual nome da instituição de ensino ou plataforma que você realizou o curso?',
   ];
   const example = (email: string, name: string, category: string, course: string, place: string, hours: string, day: string) => [
-    `${email}@marlabs.com`,
     name,
+    `${email}@marlabs.com`,
     category,
     course,
-    place,
     hours,
     `${day}/${year}`,
+    place,
   ];
   downloadCsv(
     'modelo-importacao-treinamentos.csv',

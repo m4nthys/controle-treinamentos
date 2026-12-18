@@ -115,8 +115,9 @@ const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const TRAINING_FIELDS = [
   ['email', (h) => h.includes('mail')],
   ['category', (h) => h.includes('classific') || h.includes('categoria')],
-  ['course', (h) => h.includes('curso') || h.includes('certifica') || h.includes('treinamento') || h.includes('evento')],
+  // Instituição antes do curso: o cabeçalho "Qual nome da instituição ... que você realizou o curso?" também cita "curso".
   ['institution', (h) => h.includes('institui') || h.includes('plataforma')],
+  ['course', (h) => h.includes('curso') || h.includes('certifica') || h.includes('treinamento') || h.includes('evento')],
   ['hours', (h) => h.includes('hora') || h.includes('mdu') || h.includes('carga')],
   ['date', (h) => h.includes('data') || h.includes('conclus')],
   ['employee', (h) => h.includes('nome') || h.includes('funcion') || h.includes('colaborador')],
@@ -155,9 +156,9 @@ export function toRecords(rows, { headerRow, map }) {
 }
 
 export const TEMPLATE_CSV = '﻿' + [
-  'E-mail;Nome completo;Classificação;Nome do curso/certificação;Instituição;Quantidade de horas;Data de conclusão',
-  'ana.souza@marlabs.com;Ana Souza;Treinamentos Técnicos;Trilha Treinamentos IA Microsoft;Microsoft Learn;9;28/03/2026',
-  'bruno.lima@marlabs.com;Bruno Lima;Aulas de Inglês;Inglês para Negócios;Open English;15;10/05/2026',
-  'camila.rocha@marlabs.com;Camila Rocha;Treinamentos Comportamentais;Inteligência Emocional;Sebrae;3;02/06/2026',
-  'daniel.alves@marlabs.com;Daniel Alves;Treinamentos dos processos da Marlabs;LGPD na prática;Marlabs;2;15/07/2026',
+  'Nome Completo;Email Marlabs;Classificação;Nome do curso/ certificação;Quantidade de horas;Data de conclusão;Qual nome da instituição de ensino ou plataforma que você realizou o curso?',
+  'Ana Souza;ana.souza@marlabs.com;Treinamentos Técnicos;Trilha Treinamentos IA Microsoft;9;28/03/2026;Microsoft Learn',
+  'Bruno Lima;bruno.lima@marlabs.com;Aulas de Inglês;Inglês para Negócios;15;10/05/2026;Open English',
+  'Camila Rocha;camila.rocha@marlabs.com;Treinamentos Comportamentais;Inteligência Emocional;3,5;02/06/2026;Sebrae',
+  'Daniel Alves;daniel.alves@marlabs.com;Treinamentos dos processos da Marlabs;LGPD na prática;2;15/07/2026;Marlabs',
 ].join('\r\n');

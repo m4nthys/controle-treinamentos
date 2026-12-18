@@ -165,8 +165,9 @@ export interface SheetField {
 export const TRAINING_FIELDS: SheetField[] = [
   { key: 'email', label: 'E-mail', test: (h) => h.includes('mail') },
   { key: 'category', label: 'Classificação', required: true, test: (h) => /classific|categoria/.test(h) },
-  { key: 'course', label: 'Nome do curso', required: true, test: (h) => /curso|certifica|treinamento|evento/.test(h) },
+  // Antes do curso: o cabeçalho "Qual nome da instituição ... que você realizou o curso?" também cita "curso".
   { key: 'institution', label: 'Instituição', test: (h) => /institui|plataforma/.test(h) },
+  { key: 'course', label: 'Nome do curso', required: true, test: (h) => /curso|certifica|treinamento|evento/.test(h) },
   { key: 'hours', label: 'Horas', required: true, test: (h) => /hora|mdu|carga/.test(h) },
   { key: 'date', label: 'Data de conclusão', test: (h) => /data|conclus/.test(h) },
   { key: 'employee', label: 'Nome do funcionário', test: (h) => /nome|funcion|colaborador/.test(h) },

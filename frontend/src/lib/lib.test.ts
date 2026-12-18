@@ -79,3 +79,33 @@ test('formatos em português', () => {
   expect(ruleText({ min_hours: null, max_hours: 40 })).toBe('Sem mínimo · máx. 40 MDUs');
   expect(cycleText(2025, 2026)).toBe('Ciclo 2025 encerrado em 31/12/2025.');
 });
+
+test('colunas da planilha de treinamentos do RH', () => {
+  const header = [
+    [
+      'Nome Completo',
+      'Email Marlabs',
+      'Classificação',
+      'Nome do curso/ certificação',
+      'Quantidade de horas',
+      'Data de conclusão',
+      'Qual nome da instituição de ensino ou plataforma que você realizou o curso?',
+    ],
+  ];
+  expect(mapColumns(header, TRAINING_FIELDS, 2)?.map).toEqual({
+    employee: 0,
+    email: 1,
+    category: 2,
+    course: 3,
+    hours: 4,
+    date: 5,
+    institution: 6,
+  });
+});
+
+test('horas decimais chegam como vieram: número, "1,5" e "1.5"', async () => {
+  const records = await example('planilha-exemplo-importacao.xlsx', TRAINING_FIELDS);
+  expect(records.map((r) => r.hours)).toEqual(expect.arrayContaining([1.5, '12,5']));
+  const csv = readCsv('Quantidade de horas;Nome do curso\r\n1,5;A\r\n"2,25";B\r\n3.5;C\r\n');
+  expect(toRecords(csv, mapColumns(csv, TRAINING_FIELDS, 2)!).map((r) => r.hours)).toEqual(['1,5', '2,25', '3.5']);
+});
