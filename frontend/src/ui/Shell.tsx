@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Me } from '../api/types';
 import { ROLE_LABEL } from '../lib/format';
@@ -27,14 +27,36 @@ export function Shell({
   onLogout: () => void;
   children: ReactNode;
 }) {
+  // no celular o menu fica recolhido atrás do botão hambúrguer
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [active]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
   return (
     <div className="shell">
-      <aside className="side">
+      <aside className={`side${open ? ' open' : ''}`}>
         <div className="brand">
           <img className="brand-logo brand-claro" src="/brand/simbolo.png" alt="Marlabs" width={22} height={32} />
           <img className="brand-logo brand-escuro" src="/brand/simbolo-escuro.png" alt="" width={22} height={32} />
           Mars Skill Hub
+          <button
+            type="button"
+            className="btn small icon-only side-toggle"
+            aria-label={open ? 'Fechar menu' : 'Abrir menu'}
+            aria-expanded={open}
+            aria-controls="side-menu"
+            onClick={() => setOpen((v) => !v)}
+          >
+            <Icon name={open ? 'fechar' : 'menu'} />
+          </button>
         </div>
+        <button type="button" className="side-scrim" tabIndex={-1} aria-label="Fechar menu" onClick={() => setOpen(false)} />
+        <div className="side-menu" id="side-menu">
         <nav className="nav">
           {groups.map((group) => (
             <Fragment key={group.title}>
@@ -69,6 +91,7 @@ export function Shell({
             </Button>
             <ThemeButton />
           </div>
+        </div>
         </div>
       </aside>
       <main className="main">{children}</main>

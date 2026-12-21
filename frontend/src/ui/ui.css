@@ -111,6 +111,14 @@ textarea {
   height: 32px;
   flex: none;
 }
+/* no desktop o contêiner não interfere no layout; o botão só aparece no celular */
+.side-menu {
+  display: contents;
+}
+.side-toggle,
+.side-scrim {
+  display: none;
+}
 .brand-escuro { display: none; }
 .dark .brand-escuro { display: block; }
 .dark .brand-claro { display: none; }
@@ -1412,29 +1420,67 @@ tbody tr.clickable {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
   }
-  /* o menu vira uma faixa rolável, para o conteúdo aparecer logo */
+  /* barra fixa no topo com o botão hambúrguer; o menu abre num painel rolável */
   .side {
-    position: static;
+    position: sticky;
+    top: 0;
+    z-index: 20;
     height: auto;
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-4);
     min-width: 0;
     border-right: 0;
     border-bottom: 1px solid var(--color-border);
   }
   .brand {
-    padding: 0 0 10px;
+    padding: 0;
   }
-  /* os itens quebram em linhas: todos ficam à vista, sem rolagem escondida */
+  .side-toggle {
+    display: inline-flex;
+    margin-left: auto;
+  }
+  .side-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    border: 0;
+    padding: 0;
+    background: var(--color-overlay);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms linear;
+  }
+  .side.open .side-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .side-menu {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    width: min(320px, 85vw);
+    padding: var(--space-4) var(--space-3);
+    overflow-y: auto;
+    background: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    box-shadow: var(--shadow-float);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 200ms linear, visibility 200ms;
+  }
+  .side.open .side-menu {
+    transform: none;
+    visibility: visible;
+  }
   .nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: var(--space-1);
     overflow: visible;
+    flex: none;
   }
   .nav-link {
-    flex: none;
-    min-height: 36px;
-    padding: 4px 10px;
+    min-height: 40px;
   }
   .pagination {
     justify-content: space-between;
@@ -1457,26 +1503,6 @@ tbody tr.clickable {
     grid-column: 2;
     margin-left: 0;
     text-align: left;
-  }
-  .nav-title,
-  .who-role,
-  .who-email {
-    display: none;
-  }
-  .who {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin-top: 10px;
-    padding: 10px 0 0;
-  }
-  .who-actions {
-    display: flex;
-    margin: 0;
-  }
-  .who-actions .btn:not(.icon-only) {
-    padding: 0 var(--space-3);
   }
   .main {
     padding: var(--space-5) var(--space-4) 60px;
