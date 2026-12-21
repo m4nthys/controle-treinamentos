@@ -115,8 +115,8 @@ textarea {
 .side-menu {
   display: contents;
 }
-.side-toggle,
-.side-scrim {
+.side .btn.side-toggle,
+.side .side-scrim {
   display: none;
 }
 .brand-escuro { display: none; }
@@ -1434,11 +1434,11 @@ tbody tr.clickable {
   .brand {
     padding: 0;
   }
-  .side-toggle {
+  .side .btn.side-toggle {
     display: inline-flex;
     margin-left: auto;
   }
-  .side-scrim {
+  .side .side-scrim {
     display: block;
     position: fixed;
     inset: 0;
