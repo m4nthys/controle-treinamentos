@@ -111,6 +111,9 @@ textarea {
   height: 32px;
   flex: none;
 }
+.brand-escuro { display: none; }
+.dark .brand-escuro { display: block; }
+.dark .brand-claro { display: none; }
 .entry-logo {
   display: block;
   width: 220px;

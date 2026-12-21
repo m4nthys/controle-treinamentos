@@ -38,7 +38,8 @@ export function Shell({
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          <img className="brand-logo" src="/brand/simbolo.png" alt="Marlabs" width={22} height={32} />
+          <img className="brand-logo brand-claro" src="/brand/simbolo.png" alt="Marlabs" width={22} height={32} />
+          <img className="brand-logo brand-escuro" src="/brand/simbolo-escuro.png" alt="" width={22} height={32} />
           Mars Skill Hub
         </div>
         <nav className="nav" ref={nav}>
