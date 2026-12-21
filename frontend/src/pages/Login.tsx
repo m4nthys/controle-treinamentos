@@ -39,7 +39,7 @@ export function Login() {
           {busy ? 'Entrando…' : 'Entrar'}
         </Button>
       </Form>
-      <Muted small>Primeiro acesso ou esqueceu a senha? Cheque o e-mail enviado pelo RH com suas credenciais.</Muted>
+      <Muted small>Primeiro acesso ou esqueceu a senha? Verifique o e-mail enviado pelo RH com suas credenciais.</Muted>
     </EntryPage>
   );
 }

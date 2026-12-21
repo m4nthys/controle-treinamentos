@@ -187,7 +187,7 @@ function renderLogin() {
       <div id="l-err"></div>
       <button class="btn primary block" id="l-go" type="submit">Entrar</button>
     </form>
-    <p class="muted small" style="margin:14px 0 0">Primeiro acesso ou esqueceu a senha? Cheque o e-mail enviado pelo RH com suas credenciais.</p>
+    <p class="muted small" style="margin:14px 0 0">Primeiro acesso ou esqueceu a senha? Verifique o e-mail enviado pelo RH com suas credenciais.</p>
     ${S.sample ? `<div class="login-demo"><div class="label">Contas de exemplo</div>
       <div class="opts">${DEMO_ACCOUNTS.map((u) => `<button class="opt" type="button" data-email="${u.email}"><span class="avatar">${initials(u.name)}</span><span><b>${esc(u.name)}</b><br><span class="muted small">${esc(u.hint)}</span></span></button>`).join('')}</div>
       <p class="muted small" style="margin:10px 0 0">Clique para entrar, ou use a senha <b>${DEMO_PASSWORD}</b> com o e-mail de qualquer funcionário do exemplo.${S.demo ? ' Os dados são fictícios e ficam só neste navegador.' : ''}</p>
