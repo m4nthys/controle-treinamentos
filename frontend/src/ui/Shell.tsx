@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Me } from '../api/types';
 import { ROLE_LABEL } from '../lib/format';
@@ -27,13 +27,6 @@ export function Shell({
   onLogout: () => void;
   children: ReactNode;
 }) {
-  const nav = useRef<HTMLElement>(null);
-  useEffect(() => {
-    // no celular o menu rola na horizontal: mantém o item atual à vista
-    const current = nav.current?.querySelector<HTMLElement>('[aria-current]');
-    if (nav.current && current) nav.current.scrollLeft = current.offsetLeft - 60;
-  }, [active]);
-
   return (
     <div className="shell">
       <aside className="side">
@@ -42,7 +35,7 @@ export function Shell({
           <img className="brand-logo brand-escuro" src="/brand/simbolo-escuro.png" alt="" width={22} height={32} />
           Mars Skill Hub
         </div>
-        <nav className="nav" ref={nav}>
+        <nav className="nav">
           {groups.map((group) => (
             <Fragment key={group.title}>
               {groups.length > 1 && <div className="nav-title">{group.title}</div>}

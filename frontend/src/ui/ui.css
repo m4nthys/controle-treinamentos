@@ -1424,15 +1424,17 @@ tbody tr.clickable {
   .brand {
     padding: 0 0 10px;
   }
+  /* os itens quebram em linhas: todos ficam à vista, sem rolagem escondida */
   .nav {
     flex-direction: row;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin: 0 calc(-1 * var(--space-4));
-    padding: 0 var(--space-4);
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    overflow: visible;
   }
   .nav-link {
     flex: none;
+    min-height: 36px;
+    padding: 4px 10px;
   }
   .pagination {
     justify-content: space-between;
