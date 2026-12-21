@@ -29,7 +29,6 @@ export function Shell({
 }) {
   // no celular o menu fica recolhido atrás do botão hambúrguer
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [active]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
@@ -66,6 +65,7 @@ export function Shell({
                   key={item.to}
                   to={item.to}
                   className="nav-link"
+                  onClick={() => setOpen(false)}
                   aria-current={item.to === active ? 'page' : undefined}
                 >
                   <Icon name={item.icon} />
