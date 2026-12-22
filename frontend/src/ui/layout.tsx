@@ -38,7 +38,7 @@ export function EntryPage({ title, subtitle, children }: Children & { title: str
     <main className="entry light">
       <Card>
         <Stack size="lg">
-          <img className="entry-logo" src="/brand/logo.png" alt="Marlabs" width={220} height={58} />
+          <img className="entry-logo" src="/brand/mars-claro.png" alt="Mars Skill Hub" width={220} height={78} />
           <Stack size="sm">
             <h1>{title}</h1>
             <Muted>{subtitle}</Muted>

@@ -108,7 +108,7 @@ textarea {
 }
 .brand-logo {
   width: auto;
-  height: 32px;
+  height: 40px;
   flex: none;
 }
 /* no desktop o contêiner não interfere no layout; o botão só aparece no celular */

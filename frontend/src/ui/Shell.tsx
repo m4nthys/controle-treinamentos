@@ -40,9 +40,8 @@ export function Shell({
     <div className="shell">
       <aside className={`side${open ? ' open' : ''}`}>
         <div className="brand">
-          <img className="brand-logo brand-claro" src="/brand/simbolo.png" alt="Marlabs" width={22} height={32} />
-          <img className="brand-logo brand-escuro" src="/brand/simbolo-escuro.png" alt="" width={22} height={32} />
-          Mars Skill Hub
+          <img className="brand-logo brand-claro" src="/brand/mars-claro.png" alt="Mars Skill Hub" width={112} height={40} />
+          <img className="brand-logo brand-escuro" src="/brand/mars-escuro.png" alt="" width={112} height={40} />
           <button
             type="button"
             className="btn small icon-only side-toggle"
