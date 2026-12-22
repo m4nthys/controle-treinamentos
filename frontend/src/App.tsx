@@ -25,7 +25,7 @@ export function App() {
   if (session.isPending) return <Loading />;
   if (session.data === undefined) {
     return (
-      <EntryPage title="Mars Skill Hub" subtitle={session.error?.message ?? ''}>
+      <EntryPage subtitle={session.error?.message ?? ''}>
         <Button variant="primary" block onClick={() => session.refetch()}>
           Tentar de novo
         </Button>

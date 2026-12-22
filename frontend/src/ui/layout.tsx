@@ -33,14 +33,14 @@ export function Page({
 }
 
 /** Telas sem menu: entrada e primeiro acesso. Sempre no tema claro. */
-export function EntryPage({ title, subtitle, children }: Children & { title: string; subtitle: string }) {
+export function EntryPage({ title, subtitle, children }: Children & { title?: string; subtitle: string }) {
   return (
     <main className="entry light">
       <Card>
         <Stack size="lg">
           <img className="entry-logo" src="/brand/mars-claro.png" alt="Mars Skill Hub" width={220} height={78} />
           <Stack size="sm">
-            <h1>{title}</h1>
+            {title && <h1>{title}</h1>}
             <Muted>{subtitle}</Muted>
           </Stack>
           {children}
