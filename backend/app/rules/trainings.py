@@ -154,6 +154,8 @@ def resolve_trainings_import(
 
         try:
             out["date"] = parse_date(row.get("date"))
+            if out["date"] is None:
+                errors.append("Data de conclusão não informada")
         except InvalidDate as e:
             errors.append(str(e))
 

@@ -169,7 +169,7 @@ export const TRAINING_FIELDS: SheetField[] = [
   { key: 'institution', label: 'Instituição', test: (h) => /institui|plataforma/.test(h) },
   { key: 'course', label: 'Nome do curso', required: true, test: (h) => /curso|certifica|treinamento|evento/.test(h) },
   { key: 'hours', label: 'Horas', required: true, test: (h) => /hora|mdu|carga/.test(h) },
-  { key: 'date', label: 'Data de conclusão', test: (h) => /data|conclus/.test(h) },
+  { key: 'date', label: 'Data de conclusão', required: true, test: (h) => /data|conclus/.test(h) },
   { key: 'employee', label: 'Nome do funcionário', test: (h) => /nome|funcion|colaborador/.test(h) },
 ];
 // Planilha do RH: FUNCIONARIO, CODSITUACAO, CARGOOATUAL, EMAIL, LIDER, GESTOR, DEPARTAMENTO.

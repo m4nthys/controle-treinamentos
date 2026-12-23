@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { useAction, useTrainingChanges } from '../../api/hooks';
 import type { Training, TrainingChange } from '../../api/types';
-import { decimalText, formatDate, formatDateTime, todayInput } from '../../lib/format';
+import { decimalText, formatDate, formatDateTime } from '../../lib/format';
 import { Alert, Button, Form, Modal, Muted, Small, Soft, Stack, useFeedback } from '../../ui';
 import { draftFrom, TrainingFields, type TrainingDraft } from './trainingForm';
 
@@ -23,8 +23,7 @@ export function useEdit() {
 
 /** Ano em que as horas vão contar com a data digitada (a mesma regra da API). */
 export function cycleYearAfter(t: Training, completionDate: string) {
-  if (completionDate === (t.completion_date ?? '')) return Number(t.cycle_date.slice(0, 4));
-  return Number((completionDate || todayInput(new Date(t.created_at))).slice(0, 4));
+  return Number((completionDate || t.cycle_date).slice(0, 4));
 }
 
 function EditModal({ training: t, onClose }: { training: Training; onClose: () => void }) {

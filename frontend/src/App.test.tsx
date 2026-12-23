@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { queryClient } from './api/hooks';
@@ -42,6 +42,13 @@ function open(answers: Record<string, [status: number, body: unknown]>) {
 beforeEach(() => {
   queryClient.clear();
   vi.stubGlobal('scrollTo', () => Promise.resolve()); // como nas versões novas do Chrome
+  // o jsdom ainda não abre <dialog>
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
 });
 afterEach(() => {
   cleanup();
@@ -84,8 +91,34 @@ test('ano em que as horas contam depois de editar a data', () => {
   const t = { completion_date: '2025-12-30', cycle_date: '2025-12-30', created_at: '2026-01-15T15:00:00Z' } as Training;
   expect(cycleYearAfter(t, '2025-12-30')).toBe(2025);
   expect(cycleYearAfter(t, '2024-03-01')).toBe(2024);
-  expect(cycleYearAfter(t, '')).toBe(2026); // sem data, vale a de envio
+  expect(cycleYearAfter(t, '')).toBe(2025); // campo ainda vazio: nada muda
   expect(cycleYearAfter({ ...t, completion_date: null }, '')).toBe(2025);
+});
+
+test('enviar certificado de outro ano pergunta antes de continuar', async () => {
+  open({
+    '/me': [200, person],
+    '/categories': [200, []],
+    '/trainings': [400, { detail: 'Selecione a classificação.' }],
+  });
+  fireEvent.click((await screen.findAllByRole('link', { name: /Enviar certificado/ }))[0]);
+  const date = await screen.findByLabelText(/Data de conclusão/);
+  const send = () => fireEvent.click(screen.getByRole('button', { name: 'Enviar para aprovação' }));
+
+  fireEvent.change(date, { target: { value: '2020-05-10' } });
+  send();
+  expect(await screen.findByText(/contam no ciclo de 2020/)).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText('Selecione a classificação.')).toBeNull(); // não enviou
+
+  send();
+  fireEvent.click(await screen.findByRole('button', { name: 'Continuar' }));
+  expect(await screen.findByText('Selecione a classificação.')).toBeTruthy(); // enviou
+
+  fireEvent.change(date, { target: { value: `${new Date().getFullYear()}-01-01` } });
+  send();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('páginas à mostra na paginação', () => {

@@ -124,14 +124,17 @@ def test_trainings_import_statuses():
         base | {"email": "", "employee": "ana souza", "course": "Pelo nome"},
         base | {"email": "admin@x.com"},
         {"category": "xyz", "hours": "muitas", "date": "99/99/2026"},
+        base | {"course": "Sem data", "date": ""},
     ]
     existing = {(1, "antigo", date(2026, 5, 10))}
     rows = [r | {"line": i} for i, r in enumerate(rows, 2)]
     result = resolve_trainings_import(rows, users, CATEGORIES, existing)
-    statuses = ["ok", "duplicate", "adjusted", "duplicate", "error", "ok", "ok", "error"]  # o admin é funcionário
+    # o admin é funcionário
+    statuses = ["ok", "duplicate", "adjusted", "duplicate", "error", "ok", "ok", "error", "error"]
     assert [r["status"] for r in result] == statuses
     assert result[4]["message"] == "Funcionário desativado: Otávio Reis"
     assert result[7]["message"].count(" · ") == 4
+    assert result[8]["message"] == "Data de conclusão não informada"
 
 
 # ---------- planilha de funcionários ----------

@@ -106,6 +106,7 @@ export function TrainingFields({
         />
         <TextField
           label={byHr ? 'Data de realização' : 'Data de conclusão'}
+          required
           type="date"
           max={byHr ? undefined : today}
           value={draft.completion_date}

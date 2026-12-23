@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import date
 
 import boto3
 import pytest
@@ -198,6 +198,7 @@ def test_admin_launches_and_imports_trainings(db, admin):
     ana = user_id(db, "ana.souza")
     assert ok(admin.post("/api/trainings/batch", data=FORM | {"user_ids": [str(ana)]})) == {"created": 1}
     row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Inglês", "course": "X", "hours": "2"}
+    row["date"] = "10/05/2026"
     assert ok(admin.post("/api/trainings/import", json={"rows": [row], "commit": True}))["created"] == 1
 
 
@@ -214,6 +215,7 @@ def test_admin_is_launch_and_import_target(db, manager):
     form = FORM | {"name": "Para todos", "institution": "", "user_ids": [str(admin_id)]}
     assert ok(manager.post("/api/trainings/batch", data=form)) == {"created": 1}
     row = {"line": 2, "email": "admin@marlabs.com", "category": "Inglês", "course": "Importado", "hours": "3"}
+    row["date"] = "10/05/2026"
     result = ok(manager.post("/api/trainings/import", json={"rows": [row], "commit": True}))
     assert (result["created"], result["rows"][0]["status"]) == (1, "ok")
     mine = ok(manager.get(f"/api/trainings?scope=all&user_id={admin_id}"))
@@ -224,6 +226,7 @@ def test_only_management_sees_who_did_it(db, employee, manager, admin):
     """Quem importou, lançou, aprovou, recusou ou editou fica gravado, mas o funcionário não recebe o nome."""
     ana, carla = user_id(db, "ana.souza"), "Carla Mendes"
     row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Inglês", "course": "Autoria 1", "hours": "3"}
+    row["date"] = "10/05/2026"
     ok(manager.post("/api/trainings/import", json={"rows": [row], "commit": True}))
     ok(manager.post("/api/trainings/batch", data=FORM | {"name": "Autoria 2", "user_ids": [str(ana)]}))
     sent = [
@@ -367,6 +370,7 @@ def test_admin_account_is_protected_from_the_hr_manager(db, manager, admin):
 # ---------- importação de treinamentos ----------
 def test_simultaneous_imports_do_not_duplicate(app, login):
     row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Inglês", "course": "Importado", "hours": 3}
+    row["date"] = "10/05/2026"
     clients = [login("carla.mendes") for _ in range(4)]
     already = len(ok(clients[0].get("/api/trainings?scope=all&source=import")))  # histórico de exemplo
     assert ok(clients[0].post("/api/trainings/import", json={"rows": [row]}))["created"] == 0
@@ -424,22 +428,28 @@ def test_who_and_what_can_be_edited(employee, manager):
     fails(edit(manager, new_id, hours="3"), 400, "recusado")
 
 
-def test_edit_changes_the_year_only_with_the_date(db, manager):
-    """Um treinamento antigo sem data de conclusão não pode ir para o ano atual ao corrigir outro campo."""
-    form = FORM | {"completion_date": "", "institution": "", "user_ids": [str(user_id(db, "ana.souza"))]}
-    ok(manager.post("/api/trainings/batch", data=form))
-    training = db.scalar(select(Training).order_by(Training.id.desc()).limit(1))
-    training.created_at = datetime(2025, 1, 1, 1, tzinfo=UTC)  # ainda 31/12/2024 no fuso da empresa
-    training.cycle_date = date(2024, 12, 31)
+def test_completion_date_is_required(db, employee, manager):
+    missing = FORM | {"completion_date": " "}
+    fails(employee.post("/api/trainings", data=missing, files={"file": PDF}), 400, "Informe a data de conclusão")
+    launch = missing | {"user_ids": [str(user_id(db, "ana.souza"))]}
+    fails(manager.post("/api/trainings/batch", data=launch), 400, "Informe a data de conclusão")
+    row = {"line": 2, "email": "ana.souza@marlabs.com", "category": "Técnicos", "course": "Sem data", "hours": "2"}
+    result = ok(manager.post("/api/trainings/import", json={"rows": [row], "commit": True}))
+    assert (result["created"], result["rows"][0]["status"]) == (0, "error")
+
+
+def test_old_training_without_date(db, employee, manager):
+    """Registros de antes da data obrigatória continuam no mesmo ano até o RH editar, e aí a data é exigida."""
+    new_id = ok(employee.post("/api/trainings", data=FORM, files={"file": PDF}))["id"]
+    training = db.get_one(Training, new_id)
+    training.completion_date, training.cycle_date = None, date(2024, 12, 31)
     db.commit()
 
-    def cycle_after(**change):
-        ok(edit(manager, training.id, institution="", **change))
-        return find(manager, training.id)["cycle_date"]
-
-    assert cycle_after(completion_date="", name="Nome corrigido") == "2024-12-31"
-    assert cycle_after(completion_date="2023-05-10") == "2023-05-10"
-    assert cycle_after(completion_date="") == "2024-12-31"
+    assert ok(manager.post("/api/trainings/approve", json={"ids": [new_id]})) == {"approved": 1}
+    fails(edit(manager, new_id, completion_date="", name="Nome corrigido"), 400, "Informe a data de conclusão")
+    assert find(manager, new_id)["cycle_date"] == "2024-12-31"
+    ok(edit(manager, new_id, completion_date="2023-05-10"))
+    assert find(manager, new_id)["cycle_date"] == "2023-05-10"
 
 
 def test_edited_training_is_not_imported_again(manager):

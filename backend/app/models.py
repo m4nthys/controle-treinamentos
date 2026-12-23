@@ -79,7 +79,8 @@ class Training(Base):
     description: Mapped[str | None] = mapped_column(Text)
     hours: Mapped[float] = mapped_column(Hours)
     completion_date: Mapped[date | None]
-    # Data que define o ano em que as horas contam: a de conclusão ou, sem ela, a de envio.
+    # Data que define o ano em que as horas contam: a de conclusão. Ela é obrigatória, mas registros antigos
+    # podem estar sem: neles vale a data de envio.
     cycle_date: Mapped[date]
     status: Mapped[str] = mapped_column(String(20))
     rejection_reason: Mapped[str | None] = mapped_column(Text)

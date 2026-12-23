@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Select, extract, func, or_, select, update
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
-from ..clock import company_date, now, today
+from ..clock import now
 from ..database import LOCK_TRAININGS_IMPORT, lock
 from ..deps import Db, Files, Manager, Me, require_manager
 from ..errors import bad_request, forbidden, not_found
@@ -94,6 +94,8 @@ def training_values(db: Session, form: TrainingData, *, need_institution: bool) 
         completed = parse_date(form.completion_date)
     except InvalidDate as e:
         raise bad_request("Data de conclusão inválida.") from e
+    if completed is None:
+        raise bad_request("Informe a data de conclusão.")
     return {
         "category_id": form.category_id,
         "name": name,
@@ -101,7 +103,7 @@ def training_values(db: Session, form: TrainingData, *, need_institution: bool) 
         "description": clean_long(form.description) or None,
         "hours": hours,
         "completion_date": completed,
-        "cycle_date": completed or today(),
+        "cycle_date": completed,
     }
 
 
@@ -304,7 +306,7 @@ def import_trainings(body: TrainingsImport, me: Manager, db: Db):
             description=f"Classificação original: {r['adjusted_from']}" if r["adjusted_from"] else None,
             hours=r["hours"],
             completion_date=r["date"],
-            cycle_date=r["date"] or today(),
+            cycle_date=r["date"],
             **approval,
         )
         for r in valid
@@ -344,9 +346,7 @@ def update_training(training_id: int, body: TrainingData, me: Manager, db: Db):
 
     if training.original_name is None:
         training.original_name, training.original_date = training.name, training.completion_date
-    # sem mexer na data, as horas continuam no mesmo ano; sem data, vale a de envio
-    if values["completion_date"] != training.completion_date:
-        training.cycle_date = values["completion_date"] or company_date(training.created_at)
+    training.cycle_date = values["completion_date"]
     for field, value in values.items():
         setattr(training, field, value)
     db.add(TrainingChange(training_id=training.id, changed_by=me.id, changed_at=now(), fields=changes))

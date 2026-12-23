@@ -19,6 +19,10 @@ Só na nova versão: o gestor do RH e o admin podem **editar** os dados de um tr
 treinamento também para o funcionário. Quem importou, lançou, aprovou, recusou ou editou fica sempre gravado, mas o
 nome só aparece para o gestor do RH e o admin. Recusados continuam sendo corrigidos e reenviados por quem enviou.
 
+Também só na nova versão: a **data de conclusão é obrigatória** no envio, no lançamento, na edição e na importação, e
+as horas contam no ano dela. O envio de um certificado de outro ano pede confirmação. Registros antigos sem data
+continuam contando no ano do envio até serem editados.
+
 ## Como rodar
 
 **Com Docker** (sistema completo, com dados de exemplo):
