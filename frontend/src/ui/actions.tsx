@@ -43,7 +43,11 @@ export function ButtonLink({ to, variant, small, icon, children }: Look & { to: 
   );
 }
 
-export const TextLink = ({ to, children }: { to: string; children: ReactNode }) => <Link to={to}>{children}</Link>;
+export const TextLink = ({ to, state, children }: { to: string; state?: unknown; children: ReactNode }) => (
+  <Link to={to} state={state}>
+    {children}
+  </Link>
+);
 
 export const FileLink = ({ href, children }: { href: string; children: ReactNode }) => (
   <a href={href} target="_blank" rel="noopener">

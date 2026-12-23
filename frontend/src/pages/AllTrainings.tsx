@@ -64,7 +64,7 @@ export function AllTrainings() {
             paging={paging(data)}
             showUser
             actions={(t) => (
-              <Row align="end">
+              <Row nowrap align="end">
                 {editButton(t)}
                 {t.status === 'pending' ? (
                   buttons([t.id])

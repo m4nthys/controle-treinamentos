@@ -31,7 +31,7 @@ export function Approvals() {
             showSentDate
             selection={{ ids: selected, onChange: setSelected }}
             actions={(t) => (
-              <Row align="end">
+              <Row nowrap align="end">
                 {editButton(t)}
                 {buttons([t.id])}
               </Row>

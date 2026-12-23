@@ -25,11 +25,11 @@ import {
   Stack,
   Table,
   TextAreaField,
-  TextLink,
   useFeedback,
   type Column,
 } from '../../ui';
 import { TrainingHistory } from './editTraining';
+import { EmployeeLink } from './employeeLink';
 
 export function StatusPill({ status }: { status: Training['status'] }) {
   if (status === 'pending') return <Pill tone="warn">Em análise</Pill>;
@@ -158,7 +158,7 @@ export function TrainingsTable({
           name={t.user_name}
           title={
             <>
-              <TextLink to={`/funcionario/${t.user_id}`}>{t.user_name}</TextLink> {!t.user_active && <Pill>Desativado</Pill>}
+              <EmployeeLink id={t.user_id}>{t.user_name}</EmployeeLink> {!t.user_active && <Pill>Desativado</Pill>}
             </>
           }
           detail={t.user_email}

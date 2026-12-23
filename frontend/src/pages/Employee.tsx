@@ -4,12 +4,14 @@ import { useProgress } from '../api/hooks';
 import { formatDay } from '../lib/format';
 import { Alert, Async, ButtonLink, Checkbox, Filters, Page, Row, SearchInput, Section } from '../ui';
 import { useEdit } from './shared/editTraining';
+import { useBackFromEmployee } from './shared/employeeLink';
 import { ProgressView } from './shared/ProgressView';
 import { CategoryFilter, StatusFilter, TrainingsTable, useReview, useTrainingList } from './shared/trainings';
 import { useYear, YearSelect } from './shared/year';
 
 export function Employee() {
   const id = Number(useParams().id);
+  const back = useBackFromEmployee();
   const [year] = useYear();
   const [allYears, setAllYears] = useState(false);
   const progress = useProgress(year, id);
@@ -24,7 +26,7 @@ export function Employee() {
   const details = user && [user.email, user.job_title, user.team, user.manager && `Gestor: ${user.manager}`];
   return (
     <Page
-      back={{ to: '/funcionarios', label: 'Progresso individual' }}
+      back={back}
       title={user?.name ?? '…'}
       subtitle={details?.filter(Boolean).join(' · ')}
       actions={
@@ -59,7 +61,7 @@ export function Employee() {
             rows={data.items}
             paging={paging(data)}
             actions={(t) => (
-              <Row align="end">
+              <Row nowrap align="end">
                 {editButton(t)}
                 {t.status === 'pending' && buttons([t.id])}
               </Row>

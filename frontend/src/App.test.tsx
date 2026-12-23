@@ -185,3 +185,24 @@ test('o botão de tema alterna entre claro e escuro e guarda a escolha', async (
   expect(document.documentElement.classList.contains('dark')).toBe(false);
   expect(localStorage.getItem('tema')).toBe('light');
 });
+
+test.each([
+  [/Todos os funcionários/, 'Todos os funcionários'],
+  [/Aprovações/, 'Aprovações'],
+  [/Todos os treinamentos/, 'Todos os treinamentos'],
+])('o "voltar" do funcionário leva à tela de origem (%s)', async (menu, label) => {
+  const user = { id: 2, name: 'Bia Lima', email: 'bia@x.com', role: 'employee', active: true } as User;
+  const items = [{ id: 7, name: 'Curso', user_id: 2, user_name: 'Bia Lima', user_active: true, hours: 2, status: 'pending' }] as Training[];
+  const page: TrainingPage = { items, page: 1, pages: 1, page_size: 20, total: 1, all_pending: true, hours: 2 };
+  open({
+    '/me': [200, { ...person, role: 'manager' }],
+    '/users': [200, [user]],
+    '/trainings/page': [200, page],
+    '/categories': [200, []],
+  });
+  fireEvent.click(await screen.findByRole('link', { name: menu }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Bia Lima' }));
+  fireEvent.click(await screen.findByRole('link', { name: `← ${label}` }));
+  expect(await screen.findByRole('heading', { level: 1, name: label })).toBeTruthy();
+});
+

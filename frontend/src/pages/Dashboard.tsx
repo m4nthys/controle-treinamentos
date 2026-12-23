@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router';
 import { useOverview } from '../api/hooks';
 import type { EmployeeProgress, Overview } from '../api/types';
 import { cycleText, formatHours, plural } from '../lib/format';
@@ -26,6 +25,7 @@ import {
 } from '../ui';
 import { GoalProgress } from './CompanyProgress';
 import { useYear, YearSelect } from './shared/year';
+import { EmployeeLink, useOpenEmployee } from './shared/employeeLink';
 
 export function Dashboard() {
   const [year] = useYear();
@@ -189,7 +189,7 @@ function Monthly({ data: { year, monthly } }: { data: Overview }) {
 }
 
 function FarFromGoal({ data: { employees } }: { data: Overview }) {
-  const navigate = useNavigate();
+  const openEmployee = useOpenEmployee();
   const rows = employees
     .filter((e) => !e.totals.met_goal)
     .sort((a, b) => a.totals.counted - b.totals.counted)
@@ -199,13 +199,13 @@ function FarFromGoal({ data: { employees } }: { data: Overview }) {
       <Table<EmployeeProgress>
         rows={rows}
         rowKey={(e) => e.id}
-        onRowClick={(e) => navigate(`/funcionario/${e.id}`)}
+        onRowClick={(e) => openEmployee(e.id)}
         empty="Todos cumpriram a meta 🎉"
         columns={[
           {
             header: 'Funcionário',
             cell: (e) => (
-              <Person name={e.name} title={<TextLink to={`/funcionario/${e.id}`}>{e.name}</TextLink>} detail={e.team} />
+              <Person name={e.name} title={<EmployeeLink id={e.id}>{e.name}</EmployeeLink>} detail={e.team} />
             ),
           },
           { header: 'Meta anual', cell: (e) => <GoalProgress totals={e.totals} /> },

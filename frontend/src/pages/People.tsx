@@ -30,6 +30,7 @@ import {
   useFeedback,
   usePages,
 } from '../ui';
+import { EmployeeLink } from './shared/employeeLink';
 import { PasswordsModal } from './shared/passwords';
 
 type View = 'active' | 'pending' | 'manager' | 'inactive';
@@ -175,7 +176,7 @@ function PeopleList({
                 name={u.name}
                 title={
                   <>
-                    <b>{u.name}</b> {u.role !== 'employee' && <Pill tone="info">{ROLE_LABEL[u.role]}</Pill>}
+                    <EmployeeLink id={u.id}>{u.name}</EmployeeLink> {u.role !== 'employee' && <Pill tone="info">{ROLE_LABEL[u.role]}</Pill>}
                   </>
                 }
                 detail={u.email}

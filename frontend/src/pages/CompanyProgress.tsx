@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
 import { useOverview } from '../api/hooks';
 import type { EmployeeProgress, Overview } from '../api/types';
 import { cycleText, formatHours, matches, plural } from '../lib/format';
@@ -18,11 +17,11 @@ import {
   Select,
   Soft,
   Table,
-  TextLink,
   usePages,
   type Column,
 } from '../ui';
 import { useYear, YearSelect } from './shared/year';
+import { EmployeeLink, useOpenEmployee } from './shared/employeeLink';
 
 type Situation = '' | 'met' | 'notmet' | 'below';
 const SITUATIONS: Record<Situation, [label: string, test: (e: EmployeeProgress) => boolean]> = {
@@ -67,12 +66,12 @@ export function CompanyProgress() {
 }
 
 function Matrix({ data, rows, filters }: { data: Overview; rows: EmployeeProgress[]; filters: unknown[] }) {
-  const navigate = useNavigate();
+  const openEmployee = useOpenEmployee();
   const { items, range, pagination } = usePages(rows, filters);
   const columns: Column<EmployeeProgress>[] = [
     {
       header: 'Funcionário',
-      cell: (e) => <Person name={e.name} title={<TextLink to={`/funcionario/${e.id}`}>{e.name}</TextLink>} detail={e.team} />,
+      cell: (e) => <Person name={e.name} title={<EmployeeLink id={e.id}>{e.name}</EmployeeLink>} detail={e.team} />,
     },
     ...data.categories.map(
       (c, i): Column<EmployeeProgress> => ({
@@ -110,7 +109,7 @@ function Matrix({ data, rows, filters }: { data: Overview; rows: EmployeeProgres
       columns={columns}
       rows={items}
       rowKey={(e) => e.id}
-      onRowClick={(e) => navigate(`/funcionario/${e.id}`)}
+      onRowClick={(e) => openEmployee(e.id)}
       empty="Nenhum funcionário encontrado."
       footer={
         <>
