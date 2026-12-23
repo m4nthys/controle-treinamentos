@@ -64,7 +64,7 @@ jobs:
             -d '{"email":"igor.castro@marlabs.com","password":"treinamentos2026"}' | jq -e '.role == "employee"'
           printf '%%PDF-1.4 teste' > certificado.pdf
           curl -fsS -b cookies $SITE/api/trainings -F category_id=1 -F name='Teste do Docker' -F institution=CI \
-            -F hours=1 -F file=@certificado.pdf | jq
+            -F hours=1 -F completion_date="$(date +%F)" -F file=@certificado.pdf | jq
       - name: Recria os containers e confere que sessão, banco e arquivo continuam lá
         run: |
           docker compose down
